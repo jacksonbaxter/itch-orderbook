@@ -61,6 +61,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bench_driver  # noqa: E402
 import demo  # noqa: E402
+import git_env  # noqa: E402
 import process_kinds  # noqa: E402
 import run_record  # noqa: E402
 
@@ -314,8 +315,8 @@ def the_engine(local, commit, allow_dirty):
                                 f"{commit}: run scripts/demo.py build")
     if sha256_of(local / "itch_demo.wasm") != info.get("wasm_sha256"):
         raise Refused("engine", "itch_demo.wasm is not the file engine.json describes")
-    page = subprocess.run(["git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", "docs"],
-                          capture_output=True, text=True, check=False).stdout
+    page = git_env.run(["git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", "docs"],
+                       capture_output=True, text=True, check=False).stdout
     if page.strip() and not allow_dirty:
         raise Refused("engine", "the page in docs/ has uncommitted changes")
     return info

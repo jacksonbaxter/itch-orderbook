@@ -3,7 +3,9 @@
 
 Each test copies check.sh into a scratch repo whose tools are stubs on PATH (cmake, ctest,
 ninja, clang-format, clang-tidy, a compiler and python3), so no stage builds or runs anything
-real. The ctest stub lists the tests the test gives it and records every other call; the
+real. Of the tools in the stubs folder, only git is real: a link to the git the test's own
+PATH finds, as check.sh asks it for its list of repository-location variables before anything
+runs. The ctest stub lists the tests the test gives it and records every other call; the
 python3 stub records its arguments and exits 0.
 
     python3 -B scripts/test_check_sh.py
@@ -69,11 +71,19 @@ class CheckSh(unittest.TestCase):
         (self.repo / "scripts").mkdir(parents=True)
         (self.repo / "results").mkdir()
         shutil.copy(CHECK_SH, self.repo / "scripts" / "check.sh")
+        # check.sh clears git's repository-location variables with it first.
+        shutil.copy(CHECK_SH.with_name("git_env.sh"), self.repo / "scripts" / "git_env.sh")
         self.stubs = self.scratch / "stubs"
         self.stubs.mkdir()
         for tool in ("cmake", "ninja", "clang-format", "clang-tidy", "c++", "python3"):
             self.stub(tool, RECORDING_STUB)
         self.stub("ctest", CTEST_STUB)
+        # check.sh asks git for its list of repository-location variables before anything
+        # else, so the fixture's PATH, which is otherwise only stubs and two system folders,
+        # is given the git this test's own PATH finds, wherever it is installed.
+        found = shutil.which("git")
+        self.assertIsNotNone(found, "no git on PATH, which check.sh needs")
+        (self.stubs / "git").symlink_to(found)
         self.browser = self.stub("browser", "#!/bin/sh\nexit 0\n")
         self.known_tests(ORACLE_TESTS + BENCH_TESTS + DEMO_TESTS)
 

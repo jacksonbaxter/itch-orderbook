@@ -6,8 +6,10 @@
 #     scripts/check.sh --list       the stages, and which are quick
 #     scripts/check.sh --only NAME  one stage, repeatable
 #
-# Needs CC and CXX, or a compiler on PATH, plus cmake, ninja, python3, clang-format and
-# clang-tidy. The wasm and demo stages need EMSDK, and the demo stage opens the page in the
+# Needs CC and CXX, or a compiler on PATH, plus git, cmake, ninja, python3, clang-format and
+# clang-tidy. git is needed before anything else: without it, or when it cannot list its
+# repository-location variables to clear (scripts/git_env.sh), the script runs nothing, --list
+# included. The wasm and demo stages need EMSDK, and the demo stage opens the page in the
 # headless browser ITCH_BROWSER names: a Chrome or Chromium binary, such as the Chrome for
 # Testing that `python3 -m playwright install chromium` fetches. Without one the demo stage
 # fails, unless --without-browser is given, when it runs the rest and the summary says
@@ -28,6 +30,15 @@ set -u -o pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$repo_root" || exit 2
+# git's repository-location variables, cleared before any stage runs, so that no stage's git,
+# configure or test acts on the repository of a git hook that started the check.
+# shellcheck source=scripts/git_env.sh
+source scripts/git_env.sh || {
+  echo "check.sh: scripts/git_env.sh could not be read, so git's repository-location variables" \
+    "cannot be cleared; no stage was run" >&2
+  exit 2
+}
+git_env_clear || { echo "check.sh: no stage was run" >&2; exit 2; }
 # On macOS every sanitizer and fuzz binary the check runs names the toolchain's symbolizer.
 # shellcheck source=scripts/symbolizer_env.sh
 source scripts/symbolizer_env.sh
@@ -121,7 +132,8 @@ stage_script_tests() {
     python_test scripts/test_sanitizer_tests.py &&
     python_test scripts/test_fuzz_report.py &&
     python_test scripts/test_process_kinds.py &&
-    python_test scripts/test_review_report.py
+    python_test scripts/test_review_report.py &&
+    python_test scripts/test_git_env.py
 }
 
 # RESULTS.md's tables and the README's headline against a fresh run over results/, and the

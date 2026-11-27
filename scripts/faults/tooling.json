@@ -444,6 +444,927 @@
       "expect": {
         "signature": "FAIL: test_on_macos_the_check_names_the_symbolizer_after_the_options_set \\("
       }
+    },
+    {
+      "id": "tooling-git-env-clears-nothing",
+      "breaks": "scripts/git_env.py's environment() keeps git's repository-location variables, so every git a Python place starts acts on the repository of the hook that started it",
+      "check": "scripts/test_git_env.py Helper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.py",
+          "old": "        cleared.pop(name, None)\n",
+          "new": "        pass\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Helper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_every_listed_variable_is_cleared_and_others_kept \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-fails-open",
+      "breaks": "scripts/git_env.py carries on uncleared when git cannot give its list of repository-location variables",
+      "check": "scripts/test_git_env.py Helper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.py",
+          "old": "    names = local_env_vars(cleared)\n",
+          "new": "    try:\n        names = local_env_vars(cleared)\n    except GitEnvError:\n        names = ()\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Helper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_without_a_list_nothing_is_cleared_and_no_git_starts \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-takes-any-list",
+      "breaks": "scripts/git_env.py takes an empty list, or one without GIT_DIR, for git's, and so clears nothing",
+      "check": "scripts/test_git_env.py Helper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.py",
+          "old": "    if not names:\n",
+          "new": "    if False:\n"
+        },
+        {
+          "file": "scripts/git_env.py",
+          "old": "    if \"GIT_DIR\" not in names:\n",
+          "new": "    if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Helper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_without_a_list_nothing_is_cleared_and_no_git_starts \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-sh-clears-nothing",
+      "breaks": "scripts/git_env.sh's git_env_clear returns 0 having unset nothing",
+      "check": "scripts/test_git_env.py ShellHelper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.sh",
+          "old": "    unset -v \"$name\" || { echo \"git_env: $name could not be unset\" >&2; return 1; }\n    if [ -n \"${!name+set}\" ]; then\n      echo \"git_env: $name is still set\" >&2\n      return 1\n    fi\n",
+          "new": "    : \"$name\"\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "ShellHelper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_every_listed_variable_is_unset_and_others_kept \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-real-day-carries-on-without-git-env",
+      "breaks": "check_real_day.sh goes on, uncleared, when scripts/git_env.sh is missing or git cannot give its list: the explicit stops are gone",
+      "check": "scripts/test_git_env.py Sites.test_check_real_day_sh_fails_closed",
+      "mutations": [
+        {
+          "file": "scripts/check_real_day.sh",
+          "old": "source scripts/git_env.sh || {\n  echo \"real day: scripts/git_env.sh could not be read, so git's repository-location variables\" \\\n    \"cannot be cleared; nothing was run\" >&2\n  exit 2\n}\ngit_env_clear || { echo \"real day: nothing was run\" >&2; exit 2; }\n",
+          "new": "source scripts/git_env.sh\ngit_env_clear\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_real_day_sh_fails_closed"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_real_day_sh_fails_closed \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-driver-records-git-init-uncleared",
+      "breaks": "test_driver_records.py's scratch repository is made by a git init started with the inherited environment, which from a hook initialises the caller's repository (the original defect)",
+      "check": "scripts/test_git_env.py Sites.test_test_driver_records_scratch_repo",
+      "mutations": [
+        {
+          "file": "scripts/test_driver_records.py",
+          "old": "            git_env.run([\"git\", \"init\", \"-q\", str(root)], check=True)\n",
+          "new": "            subprocess.run([\"git\", \"init\", \"-q\", str(root)], check=True)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_test_driver_records_scratch_repo"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_test_driver_records_scratch_repo \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-check-predictions-fixture-uncleared",
+      "breaks": "test_check_predictions.py's fixture histories are made by git started with the inherited environment, which from a hook commits into the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_test_check_predictions_history",
+      "mutations": [
+        {
+          "file": "scripts/test_check_predictions.py",
+          "old": "import shutil\nimport sys\n",
+          "new": "import shutil\nimport subprocess\nimport sys\n"
+        },
+        {
+          "file": "scripts/test_check_predictions.py",
+          "old": "        return git_env.run([\"git\", \"-C\", str(self.root), \"-c\", \"user.name=fixture\",\n",
+          "new": "        return subprocess.run([\"git\", \"-C\", str(self.root), \"-c\", \"user.name=fixture\",\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_test_check_predictions_history"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_test_check_predictions_history \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-clears-nothing",
+      "breaks": "cmake/ItchGitEnv.cmake checks git's list and then puts back every variable it set aside and unsets none, so the fetched libraries' git describe reads the caller's repository and the benchmark library takes its tag as its version",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_a_tree_with_its_own_git",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "  foreach(name IN LISTS names)\n    unset(ENV{${name}})\n  endforeach()\n",
+          "new": "  foreach(name IN LISTS names)\n  endforeach()\n"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "  foreach(name IN LISTS aside)\n    if(NOT name IN_LIST names)\n      set(ENV{${name}} \"${value_${name}}\")\n    endif()\n  endforeach()\nendfunction()\n",
+          "new": "  foreach(name IN LISTS aside)\n    set(ENV{${name}} \"${value_${name}}\")\n  endforeach()\nendfunction()\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_tree_with_its_own_git"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_tree_with_its_own_git \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-fails-open",
+      "breaks": "cmake/ItchGitEnv.cmake warns and carries on, uncleared, when git starts but cannot give its list",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_no_list_stops_the_configure",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "message(FATAL_ERROR \"git environment: ${query} failed (${status})",
+          "new": "message(WARNING \"git environment: ${query} failed (${status})"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "message(FATAL_ERROR \"git environment: ${query} printed nothing",
+          "new": "message(WARNING \"git environment: ${query} printed nothing"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "message(FATAL_ERROR \"git environment: ${query} printed an empty line",
+          "new": "message(WARNING \"git environment: ${query} printed an empty line"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "message(FATAL_ERROR \"git environment: ${query} printed '${name}'",
+          "new": "message(WARNING \"git environment: ${query} printed '${name}'"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "message(FATAL_ERROR \"git environment: ${query} printed a list without GIT_DIR",
+          "new": "message(WARNING \"git environment: ${query} printed a list without GIT_DIR"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_no_list_stops_the_configure"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_no_list_stops_the_configure \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-not-included",
+      "breaks": "CMakeLists.txt no longer includes cmake/ItchGitEnv.cmake, so a configure started from a hook gives the fetched code the caller's repository",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_a_tree_with_its_own_git",
+      "mutations": [
+        {
+          "file": "CMakeLists.txt",
+          "old": "include(ItchGitEnv OPTIONAL RESULT_VARIABLE itch_git_env)\nif(NOT itch_git_env)\n  message(FATAL_ERROR \"cmake/ItchGitEnv.cmake is missing, so git's repository-location variables \"\n    \"cannot be cleared before the dependencies start git\")\nendif()\nunset(itch_git_env)\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_tree_with_its_own_git"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_tree_with_its_own_git \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-after-dependencies",
+      "breaks": "CMakeLists.txt includes cmake/ItchGitEnv.cmake only after mimalloc is made available, so mimalloc's configure starts its git describe with the caller's variables still set",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_a_tree_with_its_own_git Completeness.test_the_configure_clears_before_any_dependency",
+      "mutations": [
+        {
+          "file": "CMakeLists.txt",
+          "old": "include(ItchGitEnv OPTIONAL RESULT_VARIABLE itch_git_env)\nif(NOT itch_git_env)\n  message(FATAL_ERROR \"cmake/ItchGitEnv.cmake is missing, so git's repository-location variables \"\n    \"cannot be cleared before the dependencies start git\")\nendif()\nunset(itch_git_env)\ninclude(ItchOptions)\n",
+          "new": "include(ItchOptions)\n"
+        },
+        {
+          "file": "CMakeLists.txt",
+          "old": "  itch_require_mimalloc()\nendif()\n",
+          "new": "  itch_require_mimalloc()\nendif()\ninclude(ItchGitEnv OPTIONAL RESULT_VARIABLE itch_git_env)\nif(NOT itch_git_env)\n  message(FATAL_ERROR \"cmake/ItchGitEnv.cmake is missing, so git's repository-location variables \"\n    \"cannot be cleared before the dependencies start git\")\nendif()\nunset(itch_git_env)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_tree_with_its_own_git",
+        "Completeness.test_the_configure_clears_before_any_dependency"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_tree_with_its_own_git \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-missing-carries-on",
+      "breaks": "CMakeLists.txt includes cmake/ItchGitEnv.cmake OPTIONAL and no longer stops when it is missing, so the fetched libraries start git with the caller's variables",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_a_tree_without_the_helper_stops_at_the_include",
+      "mutations": [
+        {
+          "file": "CMakeLists.txt",
+          "old": "if(NOT itch_git_env)\n  message(FATAL_ERROR \"cmake/ItchGitEnv.cmake is missing, so git's repository-location variables \"\n    \"cannot be cleared before the dependencies start git\")\nendif()\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_tree_without_the_helper_stops_at_the_include"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_tree_without_the_helper_stops_at_the_include \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-check-sh-clears-nothing",
+      "breaks": "check.sh no longer clears git's repository-location variables, so every stage it runs from a hook acts on the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_check_sh",
+      "mutations": [
+        {
+          "file": "scripts/check.sh",
+          "old": "# git's repository-location variables, cleared before any stage runs, so that no stage's git,\n# configure or test acts on the repository of a git hook that started the check.\n# shellcheck source=scripts/git_env.sh\nsource scripts/git_env.sh || {\n  echo \"check.sh: scripts/git_env.sh could not be read, so git's repository-location variables\" \\\n    \"cannot be cleared; no stage was run\" >&2\n  exit 2\n}\ngit_env_clear || { echo \"check.sh: no stage was run\" >&2; exit 2; }\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_sh"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_sh \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-fault-commands-uncleared",
+      "breaks": "fault_matrix.py's command_environment() keeps git's repository-location variables, so every command, control and build runs against the repository of a hook that started the matrix",
+      "check": "scripts/test_git_env.py Sites.test_fault_matrix_command_environment",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    env = git_env.environment(os.environ if environ is None else environ)\n",
+          "new": "    env = dict(os.environ if environ is None else environ)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_fault_matrix_command_environment"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_fault_matrix_command_environment \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-drops-a-name",
+      "breaks": "scripts/git_env.py keeps git's list less GIT_COMMON_DIR, which it then never clears",
+      "check": "scripts/test_git_env.py Helper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.py",
+          "old": "    _lists[path] = tuple(names)\n",
+          "new": "    _lists[path] = tuple(name for name in names if name != \"GIT_COMMON_DIR\")\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Helper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_list_is_the_one_git_gives \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-sh-skips-a-name",
+      "breaks": "scripts/git_env.sh's git_env_clear leaves GIT_COMMON_DIR set",
+      "check": "scripts/test_git_env.py ShellHelper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.sh",
+          "old": "  while IFS= read -r name; do\n    unset -v \"$name\" ||",
+          "new": "  while IFS= read -r name; do\n    [ \"$name\" = GIT_COMMON_DIR ] && continue\n    unset -v \"$name\" ||"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "ShellHelper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_every_listed_variable_is_unset_and_others_kept \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-skips-a-name",
+      "breaks": "cmake/ItchGitEnv.cmake puts GIT_COMMON_DIR back with the variables that are not on git's list, so the fetched libraries' git is started with it",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_a_tree_with_its_own_git CMakeHelper",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    if(NOT name IN_LIST names)\n      set(ENV{${name}}",
+          "new": "    if(NOT name IN_LIST names OR name STREQUAL \"GIT_COMMON_DIR\")\n      set(ENV{${name}}"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "  foreach(name IN LISTS names)\n    unset(ENV{${name}})\n  endforeach()\n",
+          "new": "  foreach(name IN LISTS names)\n    if(NOT name STREQUAL \"GIT_COMMON_DIR\")\n      unset(ENV{${name}})\n    endif()\n  endforeach()\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_tree_with_its_own_git",
+        "CMakeHelper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_tree_with_its_own_git \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-needs-git-dir",
+      "breaks": "scripts/git_env.py clears only when GIT_DIR is set, so GIT_INDEX_FILE alone, as a pre-commit hook is given it, reaches every git it starts",
+      "check": "scripts/test_git_env.py Helper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.py",
+          "old": "    cleared = dict(os.environ if env is None else env)\n",
+          "new": "    cleared = dict(os.environ if env is None else env)\n    if \"GIT_DIR\" not in cleared:\n        return cleared\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Helper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_every_listed_variable_is_cleared_and_others_kept \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-sh-needs-git-dir",
+      "breaks": "scripts/git_env.sh's git_env_clear clears only when GIT_DIR is set",
+      "check": "scripts/test_git_env.py ShellHelper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.sh",
+          "old": "  local names name found=0 status\n",
+          "new": "  local names name found=0 status\n  [ -n \"${GIT_DIR+set}\" ] || return 0\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "ShellHelper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_every_listed_variable_is_unset_and_others_kept \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-needs-git-dir",
+      "breaks": "cmake/ItchGitEnv.cmake clears only when GIT_DIR was set, so GIT_INDEX_FILE alone reaches the fetched libraries' git",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_a_tree_with_its_own_git CMakeHelper",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    if(NOT name IN_LIST names)\n      set(ENV{${name}}",
+          "new": "    if(NOT name IN_LIST names OR NOT \"GIT_DIR\" IN_LIST aside)\n      set(ENV{${name}}"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "  foreach(name IN LISTS names)\n    unset(ENV{${name}})\n  endforeach()\n",
+          "new": "  if(\"GIT_DIR\" IN_LIST aside)\n  foreach(name IN LISTS names)\n    unset(ENV{${name}})\n  endforeach()\n  endif()\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_tree_with_its_own_git",
+        "CMakeHelper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_tree_with_its_own_git \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-sh-fails-open",
+      "breaks": "scripts/git_env.sh's git_env_clear returns 0 when there is no git, and takes a list without GIT_DIR for git's",
+      "check": "scripts/test_git_env.py ShellHelper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.sh",
+          "old": "      \"listed or cleared\" >&2\n    return 1\n",
+          "new": "      \"listed or cleared\" >&2\n    return 0\n"
+        },
+        {
+          "file": "scripts/git_env.sh",
+          "old": "  if [ \"$found\" -ne 1 ]; then\n",
+          "new": "  if false; then\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "ShellHelper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_without_a_list_nothing_is_cleared \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-sh-unsets-functions",
+      "breaks": "scripts/git_env.sh unsets each name without -v, which removes a function of that name where no variable has it",
+      "check": "scripts/test_git_env.py ShellHelper",
+      "mutations": [
+        {
+          "file": "scripts/git_env.sh",
+          "old": "    unset -v \"$name\" || { echo",
+          "new": "    unset \"$name\" || { echo"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "ShellHelper"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_every_listed_variable_is_unset_and_others_kept \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-check-sh-carries-on-without-the-helper",
+      "breaks": "check.sh no longer stops when scripts/git_env.sh cannot be read",
+      "check": "scripts/test_git_env.py Sites.test_check_sh_fails_closed Completeness.test_every_shell_script_that_runs_git_clears_first",
+      "mutations": [
+        {
+          "file": "scripts/check.sh",
+          "old": "source scripts/git_env.sh || {\n  echo \"check.sh: scripts/git_env.sh could not be read, so git's repository-location variables\" \\\n    \"cannot be cleared; no stage was run\" >&2\n  exit 2\n}\n",
+          "new": "source scripts/git_env.sh\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_sh_fails_closed",
+        "Completeness.test_every_shell_script_that_runs_git_clears_first"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_sh_fails_closed \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-check-sh-carries-on-when-clearing-fails",
+      "breaks": "check.sh runs its stages when git_env_clear fails, with nothing cleared",
+      "check": "scripts/test_git_env.py Sites.test_check_sh_fails_closed",
+      "mutations": [
+        {
+          "file": "scripts/check.sh",
+          "old": "git_env_clear || { echo \"check.sh: no stage was run\" >&2; exit 2; }\n",
+          "new": "git_env_clear\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_sh_fails_closed"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_sh_fails_closed \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-real-day-skips-the-clearing",
+      "breaks": "check_real_day.sh sources scripts/git_env.sh and never calls git_env_clear, so its git reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_check_real_day_sh",
+      "mutations": [
+        {
+          "file": "scripts/check_real_day.sh",
+          "old": "git_env_clear || { echo \"real day: nothing was run\" >&2; exit 2; }\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_real_day_sh"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_real_day_sh \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-real-day-carries-on-when-clearing-fails",
+      "breaks": "check_real_day.sh runs its checks when git_env_clear fails, with nothing cleared",
+      "check": "scripts/test_git_env.py Sites.test_check_real_day_sh_fails_closed",
+      "mutations": [
+        {
+          "file": "scripts/check_real_day.sh",
+          "old": "git_env_clear || { echo \"real day: nothing was run\" >&2; exit 2; }\n",
+          "new": "git_env_clear\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_real_day_sh_fails_closed"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_real_day_sh_fails_closed \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-skips-the-finder",
+      "breaks": "cmake/ItchGitEnv.cmake does not try find_package(Git) when no git starts by name, so a git only CMake's finder finds, which the benchmark library uses, is left uncleared",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_git_found_only_by_cmakes_finder CMakeHelper.test_git_found_only_by_the_finder",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    find_package(Git QUIET)\n    if(GIT_EXECUTABLE AND EXISTS \"${GIT_EXECUTABLE}\")\n",
+          "new": "    if(FALSE)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_git_found_only_by_cmakes_finder",
+        "CMakeHelper.test_git_found_only_by_the_finder"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_git_found_only_by_cmakes_finder \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-killed-git-carries-on",
+      "breaks": "cmake/ItchGitEnv.cmake takes any list query that does not run to an end for no git, so a git killed by a signal on the query leaves the variables set and the configure goes on",
+      "check": "scripts/test_git_env.py CMakeConfigure.test_a_git_killed_on_the_list_query_stops_the_configure",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "      if(NOT status MATCHES \"^[0-9]+$\")\n        message(FATAL_ERROR \"git environment: `${git} rev-parse --local-env-vars` could not be \"\n          \"started or did not run to an end (${status}), so git's list of its \"\n          \"repository-location variables could not be had and nothing was cleared\")\n      endif()\n",
+          "new": "      if(NOT status MATCHES \"^[0-9]+$\")\n        foreach(name IN LISTS aside)\n          set(ENV{${name}} \"${value_${name}}\")\n        endforeach()\n        message(STATUS \"git environment: no git can be started (${status}), so nothing at \"\n          \"configure time can start one and there is nothing to clear\")\n        return()\n      endif()\n"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "      execute_process(COMMAND git --version RESULT_VARIABLE started OUTPUT_QUIET ERROR_QUIET)\n      if(started MATCHES \"^[0-9]+$\")\n        message(FATAL_ERROR \"git environment: git starts by name, but `git rev-parse \"\n          \"--local-env-vars` could not be started or did not run to an end (${status}), so git's \"\n          \"list of its repository-location variables could not be had and nothing was cleared\")\n      endif()\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_git_killed_on_the_list_query_stops_the_configure"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_git_killed_on_the_list_query_stops_the_configure \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-bench-driver-git-uncleared",
+      "breaks": "bench_driver.py's git_commit starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_bench_driver_git_commit",
+      "mutations": [
+        {
+          "file": "scripts/bench_driver.py",
+          "old": "        head = git_env.run([\"git\", \"-C\", str(root), \"rev-parse\", \"--short=12\", \"HEAD\"],\n",
+          "new": "        head = subprocess.run([\"git\", \"-C\", str(root), \"rev-parse\", \"--short=12\", \"HEAD\"],\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_bench_driver_git_commit"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_bench_driver_git_commit \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-check-predictions-git-uncleared",
+      "breaks": "check_predictions.py's git starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_check_predictions_git",
+      "mutations": [
+        {
+          "file": "scripts/check_predictions.py",
+          "old": "import re\nimport sys\n",
+          "new": "import re\nimport subprocess\nimport sys\n"
+        },
+        {
+          "file": "scripts/check_predictions.py",
+          "old": "    result = git_env.run([\"git\", \"-C\", str(root), *args], capture_output=True, text=True,\n",
+          "new": "    result = subprocess.run([\"git\", \"-C\", str(root), *args], capture_output=True, text=True,\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_predictions_git"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_predictions_git \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-mm-report-git-uncleared",
+      "breaks": "mm_report.py's git starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_mm_report_git",
+      "mutations": [
+        {
+          "file": "scripts/mm_report.py",
+          "old": "    result = git_env.run([\"git\", \"-C\", str(root), *args], capture_output=True, text=True,\n",
+          "new": "    result = subprocess.run([\"git\", \"-C\", str(root), *args], capture_output=True, text=True,\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_mm_report_git"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_mm_report_git \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-as-tables-report-git-uncleared",
+      "breaks": "as_tables_report.py's git starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_as_tables_report_git",
+      "mutations": [
+        {
+          "file": "scripts/as_tables_report.py",
+          "old": "    result = git_env.run([\"git\", \"-C\", str(root), *args], capture_output=True, text=True,\n",
+          "new": "    result = subprocess.run([\"git\", \"-C\", str(root), *args], capture_output=True, text=True,\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_as_tables_report_git"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_as_tables_report_git \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-review-report-history-uncleared",
+      "breaks": "review_report.py's history starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_review_report_history",
+      "mutations": [
+        {
+          "file": "scripts/review_report.py",
+          "old": "import re\nimport sys\n",
+          "new": "import re\nimport subprocess\nimport sys\n"
+        },
+        {
+          "file": "scripts/review_report.py",
+          "old": "    done = git_env.run([\"git\", \"-C\", str(root), \"rev-parse\", \"--is-shallow-repository\"],\n",
+          "new": "    done = subprocess.run([\"git\", \"-C\", str(root), \"rev-parse\", \"--is-shallow-repository\"],\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_review_report_history"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_review_report_history \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-review-report-in-history-uncleared",
+      "breaks": "review_report.py's in_history starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_review_report_in_history",
+      "mutations": [
+        {
+          "file": "scripts/review_report.py",
+          "old": "import re\nimport sys\n",
+          "new": "import re\nimport subprocess\nimport sys\n"
+        },
+        {
+          "file": "scripts/review_report.py",
+          "old": "    return git_env.run([\"git\", \"-C\", str(root), \"merge-base\", \"--is-ancestor\", commit, \"HEAD\"],\n",
+          "new": "    return subprocess.run([\"git\", \"-C\", str(root), \"merge-base\", \"--is-ancestor\", commit, \"HEAD\"],\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_review_report_in_history"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_review_report_in_history \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-demo-git-uncleared",
+      "breaks": "demo.py's git_commit starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_demo_git_commit",
+      "mutations": [
+        {
+          "file": "scripts/demo.py",
+          "old": "    head = git_env.run([\"git\", \"-C\", str(root), \"rev-parse\", \"--short=12\", \"HEAD\"],\n",
+          "new": "    head = subprocess.run([\"git\", \"-C\", str(root), \"rev-parse\", \"--short=12\", \"HEAD\"],\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_demo_git_commit"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_demo_git_commit \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-wasm-bench-git-uncleared",
+      "breaks": "wasm_bench.py's the_engine starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_wasm_bench_the_engine",
+      "mutations": [
+        {
+          "file": "scripts/wasm_bench.py",
+          "old": "    page = git_env.run([\"git\", \"-C\", str(REPO_ROOT), \"status\", \"--porcelain\", \"--\", \"docs\"],\n",
+          "new": "    page = subprocess.run([\"git\", \"-C\", str(REPO_ROOT), \"status\", \"--porcelain\", \"--\", \"docs\"],\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_wasm_bench_the_engine"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_wasm_bench_the_engine \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-fault-matrix-git-description-uncleared",
+      "breaks": "fault_matrix.py's git_description starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_fault_matrix_git_description",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        commit = git_env.run([\"git\", \"rev-parse\", \"--short\", \"HEAD\"], cwd=root, check=True,\n",
+          "new": "        commit = subprocess.run([\"git\", \"rev-parse\", \"--short\", \"HEAD\"], cwd=root, check=True,\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_fault_matrix_git_description"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_fault_matrix_git_description \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-check-predictions-rewordings-uncleared",
+      "breaks": "test_check_predictions.py's Rewordings case starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_test_check_predictions_rewordings",
+      "mutations": [
+        {
+          "file": "scripts/test_check_predictions.py",
+          "old": "import shutil\nimport sys\n",
+          "new": "import shutil\nimport subprocess\nimport sys\n"
+        },
+        {
+          "file": "scripts/test_check_predictions.py",
+          "old": "            found = git_env.run([\"git\", \"-C\", str(REPO_ROOT), \"show\",\n",
+          "new": "            found = subprocess.run([\"git\", \"-C\", str(REPO_ROOT), \"show\",\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_test_check_predictions_rewordings"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_test_check_predictions_rewordings \\(",
+        "exit": 1
+      }
     }
   ]
 }

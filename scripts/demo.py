@@ -41,6 +41,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import git_env  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS = "docs"
 LOCAL = "docs/local"
@@ -70,12 +74,12 @@ def sha256_of(path):
 
 
 def git_commit(root):
-    head = subprocess.run(["git", "-C", str(root), "rev-parse", "--short=12", "HEAD"],
-                          capture_output=True, text=True, check=False)
+    head = git_env.run(["git", "-C", str(root), "rev-parse", "--short=12", "HEAD"],
+                       capture_output=True, text=True, check=False)
     if head.returncode != 0:
         return "unknown"
-    dirty = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
-                           capture_output=True, text=True, check=False)
+    dirty = git_env.run(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
+                        capture_output=True, text=True, check=False)
     return head.stdout.strip() + (" (dirty)" if dirty.stdout.strip() else " (clean)")
 
 

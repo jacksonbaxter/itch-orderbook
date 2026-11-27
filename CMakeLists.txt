@@ -27,6 +27,12 @@ set(ITCH_LIBURING_ROOT "$ENV{ITCH_LIBURING_ROOT}" CACHE PATH
   "Prefix of a liburing build, Linux only. Empty leaves it off")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(ItchGitEnv OPTIONAL RESULT_VARIABLE itch_git_env)
+if(NOT itch_git_env)
+  message(FATAL_ERROR "cmake/ItchGitEnv.cmake is missing, so git's repository-location variables "
+    "cannot be cleared before the dependencies start git")
+endif()
+unset(itch_git_env)
 include(ItchOptions)
 include(ItchTidy)
 include(ItchDependencies)

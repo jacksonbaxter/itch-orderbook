@@ -39,11 +39,14 @@ import argparse
 import hashlib
 import json
 import re
-import subprocess
 import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import git_env  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PREDICTIONS = "results/predictions.md"
@@ -74,8 +77,8 @@ def blocks(text):
 
 
 def git(root, *args):
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
-                            check=False)
+    result = git_env.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                         check=False)
     return result.stdout if result.returncode == 0 else None
 
 

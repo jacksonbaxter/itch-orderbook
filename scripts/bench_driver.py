@@ -96,6 +96,7 @@ if __name__ == "__main__":
     sys.modules.setdefault("bench_driver", sys.modules["__main__"])
 
 import check_results  # noqa: E402
+import git_env  # noqa: E402
 import process_kinds  # noqa: E402
 import run_record  # noqa: E402
 
@@ -214,13 +215,13 @@ def utc_now():
 def git_commit(root, allow_dirty):
     """The commit under test: from git, or the COMMIT file a debian sync leaves."""
     if (root / ".git").exists():
-        head = subprocess.run(["git", "-C", str(root), "rev-parse", "--short=12", "HEAD"],
-                              capture_output=True, text=True, check=True).stdout.strip()
+        head = git_env.run(["git", "-C", str(root), "rev-parse", "--short=12", "HEAD"],
+                           capture_output=True, text=True, check=True).stdout.strip()
         # CMakePresets.json sets the flags every build is made with (r5-9).
-        status = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--", "bench",
-                                 "include", "src", "tools", "scripts", "cmake", "CMakeLists.txt",
-                                 "CMakePresets.json"],
-                                capture_output=True, text=True, check=True).stdout
+        status = git_env.run(["git", "-C", str(root), "status", "--porcelain", "--", "bench",
+                              "include", "src", "tools", "scripts", "cmake", "CMakeLists.txt",
+                              "CMakePresets.json"],
+                             capture_output=True, text=True, check=True).stdout
         if status and not allow_dirty:
             raise Refused("commit", "the tree has uncommitted changes")
         return f"{head} ({'with uncommitted changes' if status else 'clean'})"

@@ -28,6 +28,7 @@ import alloc_driver  # noqa: E402
 import backtest_driver  # noqa: E402
 import bench_driver  # noqa: E402
 import check_results  # noqa: E402
+import git_env  # noqa: E402
 import run_record  # noqa: E402
 import spsc_driver  # noqa: E402
 import simd_driver  # noqa: E402
@@ -901,10 +902,10 @@ class RunRecordParts(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
             root = Path(directory)
             git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t"]
-            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            git_env.run(["git", "init", "-q", str(root)], check=True)
             (root / "CMakePresets.json").write_text("{}\n", encoding="utf-8")
-            subprocess.run([*git, "add", "CMakePresets.json"], check=True)
-            subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+            git_env.run([*git, "add", "CMakePresets.json"], check=True)
+            git_env.run([*git, "commit", "-q", "-m", "x"], check=True)
             self.assertTrue(bench_driver.git_commit(root, False).endswith("(clean)"))
             (root / "CMakePresets.json").write_text('{"x": 1}\n', encoding="utf-8")
             with self.assertRaisesRegex(bench_driver.Refused, "uncommitted changes"):

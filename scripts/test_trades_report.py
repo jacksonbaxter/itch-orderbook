@@ -640,7 +640,7 @@ class CheckRealDayCrossFile(unittest.TestCase):
         self.tree = Path(self.dir.name)
         scripts = self.tree / "scripts"
         scripts.mkdir()
-        for name in ("check_real_day.sh", "fetch_data.py"):
+        for name in ("check_real_day.sh", "git_env.sh", "fetch_data.py"):
             shutil.copy(report.REPO_ROOT / "scripts" / name, scripts / name)
         stub = "import json, sys\nopen(sys.argv[0] + '.args', 'w').write(json.dumps(sys.argv[1:]))\n"
         for name in ("extract_midas.py", "trades_report.py", "oracle_report.py"):

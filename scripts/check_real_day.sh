@@ -19,6 +19,8 @@
 # to results/oracle_<day>.md and results/trades_<day>.md, or under ITCH_REAL_DAY_RESULTS.
 # The tools are the release build's, or ITCH_REAL_DAY_BUILD's, and the compiler a results
 # file names is the one that build tree was configured with.
+# It needs git, which gives each raw log its commit: without it, or when it cannot list its
+# repository-location variables to clear (scripts/git_env.sh), the script runs nothing.
 #
 # Each tool's exit status is kept beside its raw log, as <log>.exit. A status the tool
 # documents as a verdict leaves the day to the report, which holds each verdict to its
@@ -51,6 +53,15 @@ set -u
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$repo_root" || exit 2
+# git's repository-location variables, cleared before anything runs, so that the git commands
+# here and every tool act on this tree even when a git hook started the script.
+# shellcheck source=scripts/git_env.sh
+source scripts/git_env.sh || {
+  echo "real day: scripts/git_env.sh could not be read, so git's repository-location variables" \
+    "cannot be cleared; nothing was run" >&2
+  exit 2
+}
+git_env_clear || { echo "real day: nothing was run" >&2; exit 2; }
 
 wrapper=${ITCH_HEAVY_WRAPPER:-}
 log_dir=${ITCH_REAL_DAY_LOGS:-build/real-day-logs}

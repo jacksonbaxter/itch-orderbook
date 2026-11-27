@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -113,6 +114,22 @@ class Matrix(unittest.TestCase):
 
     def assert_verdict(self, verdict, fault_id="good"):
         self.assertIn(f"| {verdict} |", self.verdict_row(fault_id))
+
+    def test_without_gits_list_the_run_stops_before_any_copy(self):
+        """Where git cannot list its repository-location variables, the run stops with exit 2
+        and its message before it makes a folder, copies the tree or starts a command; --list
+        needs no git."""
+        self.define(good_fault())
+        failure = fm.git_env.GitEnvError("git_env: git was not found on PATH (a test)")
+        with mock.patch.object(fm.git_env, "local_env_vars", side_effect=failure):
+            self.assertEqual(self.matrix(), 2, self.output)
+            self.assertIn("fault matrix: git_env: git was not found on PATH (a test)",
+                          self.output)
+            self.assertNotIn("Traceback", self.output)
+            work = self.root / "work"
+            self.assertEqual(sorted(work.rglob("*")) if work.exists() else [], [],
+                             "the stopped run left something under its build root")
+            self.assertEqual(self.matrix("--list"), 0, self.output)
 
     def test_a_caught_fault_is_detected(self):
         self.define(good_fault())

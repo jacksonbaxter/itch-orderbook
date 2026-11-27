@@ -7,7 +7,6 @@ import io
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +16,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_predictions  # noqa: E402
+import git_env  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "predictions" / "results"
@@ -46,10 +46,10 @@ class History(unittest.TestCase):
     def git(self, *args, at=None):
         when = {} if at is None else {"GIT_AUTHOR_DATE": f"@{at} +0000",
                                        "GIT_COMMITTER_DATE": f"@{at} +0000"}
-        return subprocess.run(["git", "-C", str(self.root), "-c", "user.name=fixture",
-                               "-c", "user.email=fixture@example.org", "-c",
-                               "commit.gpgsign=false", *args], check=True, capture_output=True,
-                              text=True, env={**os.environ, **when}).stdout
+        return git_env.run(["git", "-C", str(self.root), "-c", "user.name=fixture",
+                            "-c", "user.email=fixture@example.org", "-c",
+                            "commit.gpgsign=false", *args], check=True, capture_output=True,
+                           text=True, env={**os.environ, **when}).stdout
 
     def copy(self, *names):
         for name in names:
@@ -586,9 +586,9 @@ class Rewordings(unittest.TestCase):
 
     def test_the_entries_are_the_rewording_commits_changes(self):
         def log(commit):
-            found = subprocess.run(["git", "-C", str(REPO_ROOT), "show",
-                                    f"{commit}:{check_predictions.RUN_LOG}"],
-                                   capture_output=True, text=True, check=False)
+            found = git_env.run(["git", "-C", str(REPO_ROOT), "show",
+                                 f"{commit}:{check_predictions.RUN_LOG}"],
+                                capture_output=True, text=True, check=False)
             return found.stdout if found.returncode == 0 else None
         expected = {}
         for before, after in self.STEPS:

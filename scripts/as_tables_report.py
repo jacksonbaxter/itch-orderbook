@@ -42,6 +42,10 @@ import sys
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import git_env  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = "results/mm_as_tables.md"
 RUN_LOG = "results/run_log.md"
@@ -225,8 +229,8 @@ def run_tool(tool):
 
 
 def git(root, *args):
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
-                            check=False)
+    result = git_env.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                         check=False)
     return result.stdout.strip() if result.returncode == 0 else None
 
 

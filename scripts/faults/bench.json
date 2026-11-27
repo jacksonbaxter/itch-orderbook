@@ -5603,8 +5603,8 @@
       "mutations": [
         {
           "file": "scripts/bench_driver.py",
-          "old": "                                 \"include\", \"src\", \"tools\", \"scripts\", \"cmake\", \"CMakeLists.txt\",\n                                 \"CMakePresets.json\"],",
-          "new": "                                 \"include\", \"src\", \"tools\", \"scripts\", \"cmake\", \"CMakeLists.txt\"],"
+          "old": "                              \"include\", \"src\", \"tools\", \"scripts\", \"cmake\", \"CMakeLists.txt\",\n                              \"CMakePresets.json\"],",
+          "new": "                              \"include\", \"src\", \"tools\", \"scripts\", \"cmake\", \"CMakeLists.txt\"],"
         }
       ],
       "command": [

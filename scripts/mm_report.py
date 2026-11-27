@@ -58,6 +58,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import git_env  # noqa: E402
 import run_record  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -598,8 +599,8 @@ def default_out(evaluation):
 
 
 def git(root, *args):
-    result = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
-                            check=False)
+    result = git_env.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                         check=False)
     return result.stdout.strip() if result.returncode == 0 else None
 
 

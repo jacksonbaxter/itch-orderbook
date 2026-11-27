@@ -53,9 +53,18 @@ new, which must occur exactly once) and remove_files.
     fault_matrix.py --list
     fault_matrix.py [--only ID] [--area NAME] [--log-dir DIR] [--out FILE] [--keep]
 
+It needs git. Every command and control runs with git's repository-location variables cleared,
+and only git can list them (scripts/git_env.py); git also gives the report its commit. Where
+git cannot give that list, as on a machine without git, the run stops with exit 2 before it
+copies the tree or starts any command, after it has checked each selected fault for staleness.
+--list needs no git. A run in which no fault is left to run, every one selected being stale or
+for another system, needs git only with --out, for the report's commit; where git cannot give
+the list then, that run too stops with exit 2 and writes no report.
+
 Exit codes: 0 every selected fault this host's system can run detected and every control
 passed, 1 otherwise, a run in which no fault ran included (every one selected stale or for
-another system), 2 the definitions could not be used.
+another system), 2 the definitions could not be used, or git could not give the list of its
+repository-location variables.
 """
 
 from __future__ import annotations
@@ -72,6 +81,10 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import git_env  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # check.sh's ITCH_CHECK_JOBS, never more than 6, so that a run outside check.sh can use fewer.
@@ -333,8 +346,10 @@ def command_environment(environ=None, system=None):
     llvm-symbolizer beside $CXX, after whatever they held, as cmake/ItchSanitizerTests.cmake
     does for ctest: the default there is the system symbolizer, which may wait on a system
     authorization dialog, so a fuzz target or sanitizer binary run directly would stall. An
-    empty path, where there is no llvm-symbolizer, turns the external symbolizer off."""
-    env = dict(os.environ if environ is None else environ)
+    empty path, where there is no llvm-symbolizer, turns the external symbolizer off. git's
+    repository-location variables are left out (scripts/git_env.py), so that no command, control
+    or build acts on the repository of a git hook the matrix was started from."""
+    env = git_env.environment(os.environ if environ is None else environ)
     if (system or platform.system()) != "Darwin":
         return env
     path = symbolizer_for(env.get("CXX", "c++"))
@@ -518,10 +533,10 @@ def describe_injection(fault):
 
 def git_description(root):
     try:
-        commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=root, check=True,
-                                capture_output=True, text=True).stdout.strip()
-        status = subprocess.run(["git", "status", "--porcelain", "--", *DEFAULT_TREE], cwd=root,
-                                check=True, capture_output=True, text=True).stdout
+        commit = git_env.run(["git", "rev-parse", "--short", "HEAD"], cwd=root, check=True,
+                             capture_output=True, text=True).stdout.strip()
+        status = git_env.run(["git", "status", "--porcelain", "--", *DEFAULT_TREE], cwd=root,
+                             check=True, capture_output=True, text=True).stdout
     except (OSError, subprocess.CalledProcessError):
         return "unavailable"
     return f"{commit}, with uncommitted changes" if status else commit
@@ -625,11 +640,14 @@ def main(argv=None):
         for fault in faults:
             print(f"{fault.id}\t{fault.area}\t{fault.check}\t{fault.breaks}")
         return 0
+    try:
+        return run_selected(args, root, faults, build_root)
+    except git_env.GitEnvError as error:
+        print(f"fault matrix: {error}", file=sys.stderr)
+        return 2
 
-    log_dir = (args.log_dir or build_root / "_logs").resolve()
-    log_dir.mkdir(parents=True, exist_ok=True)
-    build_root.mkdir(parents=True, exist_ok=True)
 
+def run_selected(args, root, faults, build_root):
     live = []
     for fault in faults:
         reason = find_stale(fault, root)
@@ -642,6 +660,14 @@ def main(argv=None):
             print(f"{fault.id}: {OTHER_HOST}: {fault.detail}", flush=True)
         else:
             live.append(fault)
+
+    if live:
+        # git's list, asked for once before any folder is made, tree copied or command started:
+        # where git cannot give it, main() stops the run here.
+        git_env.local_env_vars()
+    log_dir = (args.log_dir or build_root / "_logs").resolve()
+    log_dir.mkdir(parents=True, exist_ok=True)
+    build_root.mkdir(parents=True, exist_ok=True)
 
     control_count, control_failures = (run_controls(root, build_root, live, log_dir)
                                        if live else (0, []))

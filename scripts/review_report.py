@@ -91,9 +91,12 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import git_env  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA = Path("scripts") / "final_review.json"
@@ -677,14 +680,14 @@ def history(root):
     """True where git has the whole history of the tree at root."""
     if not (root / ".git").exists():
         return False
-    done = subprocess.run(["git", "-C", str(root), "rev-parse", "--is-shallow-repository"],
-                          capture_output=True, text=True, check=False)
+    done = git_env.run(["git", "-C", str(root), "rev-parse", "--is-shallow-repository"],
+                       capture_output=True, text=True, check=False)
     return done.returncode == 0 and done.stdout.strip() == "false"
 
 
 def in_history(root, commit):
-    return subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", commit, "HEAD"],
-                          capture_output=True, check=False).returncode == 0
+    return git_env.run(["git", "-C", str(root), "merge-base", "--is-ancestor", commit, "HEAD"],
+                       capture_output=True, check=False).returncode == 0
 
 
 def evidence_problems(root, data):
