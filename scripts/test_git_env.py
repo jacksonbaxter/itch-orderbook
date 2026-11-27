@@ -49,17 +49,17 @@ environment the test was given, and before each start the test checks that none 
 is held. The variables are only ever set for a child the test starts, and only through
 run_child and in_process. What keeps git's search away from this tree, or from one around it
 such as the checkout around a fault-matrix copy, is that every child the test starts works in
-and on a copy inside the scratch folder, which as said is refused if it lies inside a work
-tree, but for the queries of git's list, the test's own and those of the helper it calls in
-process, which run from the root folder with no GIT_ variable at all. check_child, which
-own_git and run_child call before each start and in_process before a call that starts the git
-it is given, is a guard against a slip in this test and not a sandbox: it covers the working
-folder and the absolute paths the test itself hands a child, and not a path glued to an option
-(-S/outer), a relative path, a path inside an argument that holds white space, a link inside
-the scratch folder that points out of it, a variable not on git's list, or what a child's own
-children are given. Nothing here runs git against the tree the test is in, which may have no
-.git at all, as in an export or a fault-matrix copy. A setUpModule that fails removes its
-scratch folder; a run killed from outside, by a timeout, leaves it.
+and on a copy inside the scratch folder, which is refused if it lies inside a work tree. The
+only exceptions are the test's and the helper's own queries of git (for its list of variables,
+and the test's for git's command names), which run from the root folder with no GIT_ variable.
+check_child, which own_git and run_child call before each start and in_process before a call
+that starts the git it is given, is a guard against a slip in this test and not a sandbox: it
+covers the working folder and the absolute paths the test itself hands a child, and not a path
+glued to an option (-S/outer), a relative path, a path inside an argument that holds white
+space, a link inside the scratch folder that points out of it, a variable not on git's list, or
+what a child's own children are given. Nothing here runs git against the tree the test is in,
+which may have no .git at all, as in an export or a fault-matrix copy. A setUpModule that fails
+removes its scratch folder; a run killed from outside, by a timeout, leaves it.
 
     python3 -B scripts/test_git_env.py [Helper|ShellHelper|CMakeHelper|Completeness|Sites|
                                         CMakeConfigure]
@@ -182,7 +182,12 @@ if "good" not in Path(__file__).with_name("payload.txt").read_text():
 # git that call must start, which the stand-in must have recorded in every clean run ({target}
 # is the target's root). None is a call that starts no git of its own: it gives its cleared
 # environment to what it starts, and its run shows that from what those were given.
-# Completeness counts each function's calls against these.
+# Completeness counts each function's calls against these. A run may start more gits than its
+# pieces name, as the mm_report and as_tables_report runs do, whose `git` wrapper is called
+# twice and whose `status` start no piece names; so a new place registered under such a run,
+# with a piece a spare start holds, passes without being run. The count of calls and the
+# one-to-one match hold a place to its run; they do not prove that a wrongly registered place
+# was run.
 PYTHON_SITES = {
     ("scripts/bench_driver.py", "git_commit"): (
         "bench_driver_git_commit",
@@ -436,12 +441,14 @@ def own_git(*args, cwd=None):
 
 def check_child(argv, cwd, env):
     """The check before a child the test starts, a guard against a slip in this test and not a
-    sandbox: its working folder must be inside the scratch folder, and so must every absolute
-    path among its arguments, alone or after an `=`, but for a program it runs, and every
-    absolute path a variable on git's list holds. It does not see a path glued to an option
-    (-S/outer), a relative path, a path inside an argument that holds white space, a link
-    inside the scratch folder that points out of it, a variable not on git's list, or what a
-    child's own children are given."""
+    sandbox. Its working folder must be inside the scratch folder, and so must every absolute
+    path among its arguments, alone or after an `=`, and every absolute path a variable on git's
+    list holds. Its first word, and an argument that is one of the programs the test runs (its
+    git, its python and each it looked up by name, such as bash), are exempt: they are what is
+    run, not where it points. It does not see a path glued to an option (-S/outer), a relative
+    path, a path inside an argument that holds white space, a link inside the scratch folder
+    that points out of it, a variable not on git's list, or what a child's own children are
+    given."""
     root = Scratch.root
     problems = []
     if cwd is None or not inside(Path(cwd).resolve(), root):
@@ -1649,9 +1656,12 @@ class Completeness(unittest.TestCase):
         """This test is not scanned: each process it starts is started in own_query, own_git or
         run_child, which check first, and each call into git_env is the body of a lambda in
         Helper, the form in which Helper gives its calls to in_process to check first, or is in
-        test_only_a_git_command_list_is_run, whose calls start nothing. Out of this check's
-        reach: whether each such lambda reaches in_process, and a start through an alias of a
-        module (sp = subprocess) or a name imported from one."""
+        test_only_a_git_command_list_is_run, whose calls start nothing. The check goes by the
+        names of the module and of the innermost enclosing function as written, so it catches
+        the direct slip and not a start reached by another name or through another module: a
+        nested function given an allowed name, an alias (sp = subprocess), getattr, __import__,
+        sys.modules or a module it does not know all get past it, and it does not see whether
+        each such lambda reaches in_process."""
         tree = ast.parse((REPO_ROOT / self.SELF).read_text(encoding="utf-8"))
         starting = {"own_query", "own_git", "run_child"}
         problems = []
