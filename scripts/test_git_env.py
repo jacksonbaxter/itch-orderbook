@@ -33,14 +33,17 @@ Completeness scans every text file of the tree, by walking it, for git started o
 through a helper, by one rule: outside the helpers, this test, comments and docstrings, a
 string or word that is git itself used as a program (an argv element, an assignment's value, a
 quoted command word, a lookup's argument), or git followed by an option, a placeholder or one
-of the commands git lists, anywhere in a string or a command line. It reads every file but .git
-and Python's caches at any depth and what the tree's .gitignore says is not part of it, and
-skips only Markdown, which is prose, and of a fault file all but each fault's command, the one
-thing of it that is run. SCAN_ALLOWED lists, each with its reason, the strings it takes for git
-started that start nothing. What a static scan cannot see is a command assembled from pieces at
-run time, a name that is not git's, or a program reached some other way: for the registered
-places the proof is the runs in Sites and CMakeConfigure, not the scan, which only makes a new
-place without a run fail.
+of the commands the local git lists, anywhere in a string or a command line. The commands are
+the local git's, so a start of a command the local git does not know is not flagged on that
+host, unless another rule takes it. It reads every file but .git and Python's caches at any
+depth and what the tree's .gitignore says is not part of it, and skips only Markdown, which is
+prose, and of a fault file all but each fault's command, the one thing of it that is run.
+SCAN_ALLOWED lists, each with its reason, the strings it takes for git started that start
+nothing; one that is a hit only for a command word is expected only where the local git lists
+that word. What a static scan cannot see is a command assembled from pieces at run time, a name
+that is not git's, or a program reached some other way: for the registered places the proof is
+the runs in Sites and CMakeConfigure, not the scan, which only makes a new place without a run
+fail.
 
 Every scratch folder is in the system temp folder, and the test refuses to start if that lies
 inside a git work tree. The test's own git, which builds the scratch repositories, never goes
@@ -51,15 +54,15 @@ run_child and in_process. What keeps git's search away from this tree, or from o
 such as the checkout around a fault-matrix copy, is that every child the test starts works in
 and on a copy inside the scratch folder, which is refused if it lies inside a work tree. The
 only exceptions are the test's and the helper's own queries of git (for its list of variables,
-and the test's for git's command names), which run from the root folder with no GIT_ variable.
-check_child, which own_git and run_child call before each start and in_process before a call
-that starts the git it is given, is a guard against a slip in this test and not a sandbox: it
-covers the working folder and the absolute paths the test itself hands a child, and not a path
-glued to an option (-S/outer), a relative path, a path inside an argument that holds white
-space, a link inside the scratch folder that points out of it, a variable not on git's list, or
-what a child's own children are given. Nothing here runs git against the tree the test is in,
-which may have no .git at all, as in an export or a fault-matrix copy. A setUpModule that fails
-removes its scratch folder; a run killed from outside, by a timeout, leaves it.
+and the test's for git's version and command names), which run from the root folder with no
+GIT_ variable. check_child, which own_git and run_child call before each start and in_process
+before a call that starts the git it is given, is a guard against a slip in this test and not a
+sandbox: it covers the working folder and the absolute paths the test itself hands a child, and
+not a path glued to an option (-S/outer), a relative path, a path inside an argument that holds
+white space, a link inside the scratch folder that points out of it, a variable not on git's
+list, or what a child's own children are given. Nothing here runs git against the tree the test
+is in, which may have no .git at all, as in an export or a fault-matrix copy. A setUpModule
+that fails removes its scratch folder; a run killed from outside, by a timeout, leaves it.
 
     python3 -B scripts/test_git_env.py [Helper|ShellHelper|CMakeHelper|Completeness|Sites|
                                         CMakeConfigure]
@@ -335,6 +338,16 @@ class Scratch:
         if clash:
             raise AssertionError(f"test_git_env: git lists {clash}, which the test sets for its "
                                  "own repositories")
+        # GIT_CONFIG_GLOBAL, which keeps the user's own git config from the scratch
+        # repositories, is read from git 2.32 on; an older git would ignore it.
+        version = own_query(["--version"], inherited).strip()
+        number = re.search(r"(\d+)\.(\d+)", version)
+        if number is None or (int(number.group(1)), int(number.group(2))) < (2, 32):
+            raise AssertionError(
+                f"test_git_env: `git --version` gave {version!r}, which holds no version the "
+                "test can read, so nothing can be run" if number is None else
+                f"test_git_env: {version!r} is older than git 2.32, which GIT_CONFIG_GLOBAL "
+                "needs, so nothing can be run")
         cls.commands = tuple(own_query(["--list-cmds=main,nohelpers"], inherited).split())
         if "describe" not in cls.commands:
             raise AssertionError("test_git_env: git did not list its commands")
@@ -408,7 +421,7 @@ class Scratch:
 
 def own_query(args, inherited):
     """git's own answer, read by the test itself with no GIT_ variable at all, from the root
-    folder: its list, and its commands for the scan."""
+    folder: its list, its version, and its commands for the scan."""
     env = without_git_variables(inherited)
     done = subprocess.run([shutil.which("git", path=env.get("PATH", os.defpath)), *args],
                           env=env, cwd=os.path.abspath(os.sep), stdin=subprocess.DEVNULL,
@@ -795,6 +808,10 @@ def in_process(call, env, argv=None, cwd=None):
 
 
 def in_parallel(calls, jobs=JOBS):
+    """The calls side by side. Each tree a run hashes, its caller and any it adds with
+    hash_also, is its own. Runs side by side share only what they read, temporary folders they
+    make under names of their own, and a shared target's .git/index, which git may refresh
+    (a `git status` or `git describe --dirty` that can take the lock) and no run hashes."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         futures = [pool.submit(call) for call in calls]
         return [future.result() for future in futures]
@@ -1007,11 +1024,29 @@ class ShellHelper(unittest.TestCase):
                 self.assertEqual(run.change, "")
 
 
+def project_minimum_required():
+    """The cmake_minimum_required line of the tree's CMakeLists.txt, which sets the policies
+    the helper runs under in the project's configure. It reads a call on one line, outside a
+    line comment, so it misses one split over lines and does not tell one inside a bracket
+    comment from code."""
+    for line in (REPO_ROOT / "CMakeLists.txt").read_text(encoding="utf-8").splitlines():
+        code = line.split("#", 1)[0].strip()
+        if re.match(r"^cmake_minimum_required\s*\(.*\)$", code, re.IGNORECASE):
+            return code
+    raise AssertionError("test_git_env: no cmake_minimum_required(...) call on one line of "
+                         "CMakeLists.txt, outside a line comment, was found, so the CMake helper "
+                         "cannot be tested under the policies it runs under")
+
+
 class CMakeHelper(unittest.TestCase):
     """cmake/ItchGitEnv.cmake, included by a script cmake runs, which then writes out each
-    variable it can still see."""
+    variable it can still see. The script begins with the project's own cmake_minimum_required
+    line, so the helper runs under the policies the project's configure sets for it, and not
+    under those a bare script has, which differ between CMake versions (CMP0057, which IN_LIST
+    needs, is unset in a bare script on CMake 3.x and always set on CMake 4)."""
 
     SCRIPT = """\
+@MINIMUM@
 include("${HELPER}")
 foreach(name IN LISTS NAMES)
   if(DEFINED ENV{${name}})
@@ -1033,7 +1068,8 @@ endforeach()
         folder = cls.scratch.root / "cmake-helper"
         folder.mkdir()
         cls.script = folder / "script.cmake"
-        cls.script.write_text(cls.SCRIPT, encoding="utf-8")
+        cls.script.write_text(cls.SCRIPT.replace("@MINIMUM@", project_minimum_required()),
+                              encoding="utf-8")
         # A copy in the scratch folder, as every path a child is given must be inside it.
         cls.helper = folder / "ItchGitEnv.cmake"
         shutil.copy2(REPO_ROOT / "cmake" / "ItchGitEnv.cmake", cls.helper)
@@ -1131,14 +1167,24 @@ UNSCANNED = {"scripts/git_env.py": "the Python helper", "scripts/git_env.sh": "t
 # Formats in which nothing is run: a mention of git in one starts nothing.
 PROSE_SUFFIXES = {".md": "Markdown: prose, of which nothing is run"}
 # Each string the scan would take for git started, which is not: by (file, function or
-# <module>, the string), how many times it occurs there, and why it starts nothing.
+# <module>, the string), how many times it occurs there, the command word that alone makes it
+# a hit (or None), and why it starts nothing. The command words are the local git's, so an
+# entry tied to a word is expected that many times where the local git lists the word and not
+# at all where it does not (git 2.54 lists history, git 2.47 does not); every other entry is
+# expected exactly that many times on any host, so a stale entry fails everywhere.
 SCAN_ALLOWED = {
     ("scripts/review_report.py", "main", "commits not checked: no full git history here"):
-        (1, "a line of the report, prose that names git's history"),
+        (1, "history", "a line of the report, prose that names git's history"),
     ("scripts/test_check_sh.py", "CheckSh.setUp", "git"):
-        (2, "the fixture's link to git: its name in the stubs folder, and shutil.which's lookup "
-            "of the git it links to; neither starts anything"),
+        (2, None, "the fixture's link to git: its name in the stubs folder, and shutil.which's "
+                  "lookup of the git it links to; neither starts anything"),
 }
+
+
+def scan_allowed_count(key):
+    """How many times SCAN_ALLOWED's entry key is expected with the local git's commands."""
+    count, word, _ = SCAN_ALLOWED[key]
+    return count if word is None or word in Scratch.commands else 0
 C_FAMILY = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".js", ".mjs", ".cjs",
             ".ts", ".css", ".m", ".mm", ".java", ".go", ".rs", ".swift"}
 MARKUP = {".html", ".htm", ".svg", ".xml"}
@@ -1568,9 +1614,12 @@ class Completeness(unittest.TestCase):
                 continue
             where = f"{relative}:{line}" + (f" ({scope})" if scope else "")
             problems.append(f"{where}: {what!r} starts git other than through a helper")
-        for key, (count, _) in SCAN_ALLOWED.items():
+        for key, (_, word, _) in SCAN_ALLOWED.items():
+            count = scan_allowed_count(key)
             if counted[key] != count:
-                problems.append(f"SCAN_ALLOWED's {key} is there {counted[key]} times, not {count}")
+                unlisted = f", as the local git does not list {word}" if not count else ""
+                problems.append(f"SCAN_ALLOWED's {key} is there {counted[key]} times, not "
+                                f"{count}{unlisted}")
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_every_helper_call_is_a_registered_site(self):
@@ -2008,12 +2057,18 @@ class Sites(unittest.TestCase):
 
     def real_day_run(self, label, mode="ok", helper=True):
         """check_real_day.sh --only map on a day of the target's manifest, its tools stand-ins;
-        its result is the first line of the raw log's header and its exit status."""
+        its result is the first line of the raw log's header and its exit status. Each run has
+        its own copy of the target, which it alone hashes before and after: the hash shows that
+        the run wrote nothing into the tree it ran in and changed nothing of its .git, a stop
+        included. Runs side by side on one tree would see each other's git: a `git status`
+        makes and removes .git/index.lock, which another run's hash could find in one walk
+        and not the next. The copy's index is refreshed by the test's own git first, so that
+        the run's `git status` finds the stat data current and has nothing to write."""
         target = Target.build_shell()
-        root = target.root
+        root = Scratch.folder(f"real-day-tree-{label}-{mode}") / "tree"
+        shutil.copytree(target.root, root, symlinks=True)
+        own_git("-C", str(root), "update-index", "-q", "--refresh")
         if not helper:
-            root = Scratch.folder("real-day-no-helper") / "tree"
-            shutil.copytree(target.root, root, symlinks=True)
             (root / "scripts" / "git_env.sh").unlink()
         bash = Scratch.program("bash")
         # The logs go to the run's own folder, which the script is told of by a wrapper.
@@ -2029,8 +2084,8 @@ class Sites(unittest.TestCase):
                         [bash, "-c", script, "bash", "{run}", bash,
                          str(root / "scripts" / "check_real_day.sh"), "--only", "map", "01022020"],
                         root, variables, mode=mode,
-                        path=os.pathsep.join((str(target.root / "stubs"), rest)),
-                        hash_also=[("the target tree", root)])
+                        path=os.pathsep.join((str(root / "stubs"), rest)),
+                        hash_also=[("the run's copy of the target", root)])
         line = next((text[len("RESULT_LINE "):] for text in run.output.splitlines()
                      if text.startswith("RESULT_LINE ")), None)
         run.result = [line, run.code]
@@ -2138,7 +2193,16 @@ class CMakeConfigure(unittest.TestCase):
             raise AssertionError("test_git_env: cmake is not on PATH, so the configure cannot be "
                                  "checked; put cmake on PATH (it is not skipped)")
         cls.cmake = cmake
-        cls.generator = ["-G", "Ninja"] if shutil.which("ninja", path=path) else []
+        # Ninja where it is on PATH, else make's generator; with neither, say so here rather
+        # than let every configure fail on CMake's own message about a missing build program.
+        if shutil.which("ninja", path=path):
+            cls.generator = ["-G", "Ninja"]
+        elif shutil.which("make", path=path):
+            cls.generator = ["-G", "Unix Makefiles"]
+        else:
+            raise AssertionError("test_git_env: neither ninja nor make is on PATH, so the "
+                                 "configure cannot be checked; put one on PATH (it is not "
+                                 "skipped)")
         root = scratch.root / "cmake"
         root.mkdir()
         names = ["CMakeLists.txt", "CMakePresets.json", "cmake", "src", "include", "bench"]
