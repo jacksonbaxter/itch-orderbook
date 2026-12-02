@@ -491,7 +491,7 @@
     },
     {
       "id": "tooling-git-env-takes-any-list",
-      "breaks": "scripts/git_env.py takes an empty list, or one without GIT_DIR, for git's, and so clears nothing",
+      "breaks": "scripts/git_env.py takes an empty list, or one without GIT_DIR, for git's: from the first it clears nothing, from the second only the names it gives, so GIT_DIR stays set",
       "check": "scripts/test_git_env.py Helper",
       "mutations": [
         {
@@ -556,13 +556,35 @@
         "Sites.test_check_real_day_sh_fails_closed"
       ],
       "expect": {
-        "signature": "^FAIL: test_check_real_day_sh_fails_closed \\(",
+        "signature": "^FAIL: test_check_real_day_sh_fails_closed \\(.*\\(mode='absent'\\)\\n(?:(?!\\nFAIL: )[\\s\\S])*?^it went on and exited 0$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-real-day-unreadable-helper-unsaid",
+      "breaks": "check_real_day.sh no longer says that scripts/git_env.sh could not be read: without the helper it stops only at the failed git_env_clear, with exit 2 and 'nothing was run'",
+      "check": "scripts/test_git_env.py Sites.test_check_real_day_sh_fails_closed",
+      "mutations": [
+        {
+          "file": "scripts/check_real_day.sh",
+          "old": "source scripts/git_env.sh || {\n  echo \"real day: scripts/git_env.sh could not be read, so git's repository-location variables\" \\\n    \"cannot be cleared; nothing was run\" >&2\n  exit 2\n}\n",
+          "new": "source scripts/git_env.sh\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_real_day_sh_fails_closed"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_real_day_sh_fails_closed \\(.*\\(mode='absent'\\)\\n(?:(?!\\nFAIL: )[\\s\\S])*?^AssertionError: \\[[^\\]\\n]*\\] with [^\\n]*: exit 2\\nit did not say 'scripts/git_env\\.sh could not be read' and 'nothing was run'\\n  its output ended:",
         "exit": 1
       }
     },
     {
       "id": "tooling-driver-records-git-init-uncleared",
-      "breaks": "test_driver_records.py's scratch repository is made by a git init started with the inherited environment, which from a hook initialises the caller's repository (the original defect)",
+      "breaks": "test_driver_records.py's scratch repository is made by a git init started with the inherited environment, which from a hook that sets GIT_DIR re-initialises the caller's repository instead of making the scratch one (the original defect)",
       "check": "scripts/test_git_env.py Sites.test_test_driver_records_scratch_repo",
       "mutations": [
         {
@@ -638,7 +660,7 @@
     },
     {
       "id": "tooling-cmake-git-env-fails-open",
-      "breaks": "cmake/ItchGitEnv.cmake warns and carries on, uncleared, when git starts but cannot give its list",
+      "breaks": "cmake/ItchGitEnv.cmake warns and carries on when git starts but cannot give its list, clearing only the names the bad answer gives: an answer that names none, from a failed query that prints nothing or from an empty one, leaves every variable set, and a list without GIT_DIR leaves GIT_DIR set",
       "check": "scripts/test_git_env.py CMakeConfigure.test_no_list_stops_the_configure",
       "mutations": [
         {
@@ -868,7 +890,7 @@
     },
     {
       "id": "tooling-git-env-needs-git-dir",
-      "breaks": "scripts/git_env.py clears only when GIT_DIR is set, so GIT_INDEX_FILE alone, as a pre-commit hook is given it, reaches every git it starts",
+      "breaks": "scripts/git_env.py asks git for its list and clears only when GIT_DIR is set, so GIT_INDEX_FILE alone, as a pre-commit hook is given it, reaches every git it starts, and without GIT_DIR a missing git no longer stops it",
       "check": "scripts/test_git_env.py Helper",
       "mutations": [
         {
@@ -890,7 +912,7 @@
     },
     {
       "id": "tooling-git-env-sh-needs-git-dir",
-      "breaks": "scripts/git_env.sh's git_env_clear clears only when GIT_DIR is set",
+      "breaks": "scripts/git_env.sh's git_env_clear returns 0 at once unless GIT_DIR is set: without it nothing is cleared and a missing git no longer stops the caller",
       "check": "scripts/test_git_env.py ShellHelper",
       "mutations": [
         {
@@ -989,8 +1011,30 @@
     },
     {
       "id": "tooling-check-sh-carries-on-without-the-helper",
-      "breaks": "check.sh no longer stops when scripts/git_env.sh cannot be read",
-      "check": "scripts/test_git_env.py Sites.test_check_sh_fails_closed Completeness.test_every_shell_script_that_runs_git_clears_first",
+      "breaks": "check.sh goes on, uncleared, when scripts/git_env.sh is missing or git cannot give its list: the explicit stops are gone",
+      "check": "scripts/test_git_env.py Sites.test_check_sh_fails_closed",
+      "mutations": [
+        {
+          "file": "scripts/check.sh",
+          "old": "source scripts/git_env.sh || {\n  echo \"check.sh: scripts/git_env.sh could not be read, so git's repository-location variables\" \\\n    \"cannot be cleared; no stage was run\" >&2\n  exit 2\n}\ngit_env_clear || { echo \"check.sh: no stage was run\" >&2; exit 2; }\n",
+          "new": "source scripts/git_env.sh\ngit_env_clear\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_sh_fails_closed"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_sh_fails_closed \\(.*\\(mode='absent'\\)\\n(?:(?!\\nFAIL: )[\\s\\S])*?^a stage ran: ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-check-sh-unreadable-helper-unsaid",
+      "breaks": "check.sh no longer says that scripts/git_env.sh could not be read: without the helper it stops only at the failed git_env_clear, with exit 2 and 'no stage was run'",
+      "check": "scripts/test_git_env.py Sites.test_check_sh_fails_closed",
       "mutations": [
         {
           "file": "scripts/check.sh",
@@ -1002,11 +1046,10 @@
         "{python}",
         "-B",
         "{tree}/scripts/test_git_env.py",
-        "Sites.test_check_sh_fails_closed",
-        "Completeness.test_every_shell_script_that_runs_git_clears_first"
+        "Sites.test_check_sh_fails_closed"
       ],
       "expect": {
-        "signature": "^FAIL: test_check_sh_fails_closed \\(",
+        "signature": "^FAIL: test_check_sh_fails_closed \\(.*\\(mode='absent'\\)\\n(?:(?!\\nFAIL: )[\\s\\S])*?^AssertionError: \\[[^\\]\\n]*\\] with [^\\n]*: exit 2\\nit did not say 'scripts/git_env\\.sh could not be read' and 'no stage was run'\\n  its output ended:",
         "exit": 1
       }
     },
@@ -1028,7 +1071,29 @@
         "Sites.test_check_sh_fails_closed"
       ],
       "expect": {
-        "signature": "^FAIL: test_check_sh_fails_closed \\(",
+        "signature": "^FAIL: test_check_sh_fails_closed \\(.*\\(mode='nonzero'\\)\\n(?:(?!\\nFAIL: )[\\s\\S])*?^it went on and exited 0$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-check-sh-skips-the-clearing",
+      "breaks": "check.sh sources scripts/git_env.sh and never calls git_env_clear, so every stage it runs from a hook is started with git's repository-location variables set, and their git acts on the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_check_sh",
+      "mutations": [
+        {
+          "file": "scripts/check.sh",
+          "old": "git_env_clear || { echo \"check.sh: no stage was run\" >&2; exit 2; }\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_check_sh"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_check_sh \\([\\s\\S]*?^it gave \\[0, \\['python3  GIT_",
         "exit": 1
       }
     },
@@ -1072,7 +1137,7 @@
         "Sites.test_check_real_day_sh_fails_closed"
       ],
       "expect": {
-        "signature": "^FAIL: test_check_real_day_sh_fails_closed \\(",
+        "signature": "^FAIL: test_check_real_day_sh_fails_closed \\(.*\\(mode='nonzero'\\)\\n(?:(?!\\nFAIL: )[\\s\\S])*?^it went on and exited 0$",
         "exit": 1
       }
     },
@@ -1128,7 +1193,7 @@
     },
     {
       "id": "tooling-bench-driver-git-uncleared",
-      "breaks": "bench_driver.py's git_commit starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "breaks": "bench_driver.py's git_commit starts its git rev-parse with subprocess.run and the inherited environment, so from a hook the commit it gives is read from the caller's repository; its git status is still started cleared",
       "check": "scripts/test_git_env.py Sites.test_bench_driver_git_commit",
       "mutations": [
         {
@@ -1275,7 +1340,7 @@
     },
     {
       "id": "tooling-demo-git-uncleared",
-      "breaks": "demo.py's git_commit starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "breaks": "demo.py's git_commit starts its git rev-parse with subprocess.run and the inherited environment, so from a hook the commit it gives is read from the caller's repository; its git status is still started cleared",
       "check": "scripts/test_git_env.py Sites.test_demo_git_commit",
       "mutations": [
         {
@@ -1319,7 +1384,7 @@
     },
     {
       "id": "tooling-fault-matrix-git-description-uncleared",
-      "breaks": "fault_matrix.py's git_description starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "breaks": "fault_matrix.py's git_description starts its git rev-parse with subprocess.run and the inherited environment, so from a hook the commit it gives is read from the caller's repository; its git status is still started cleared",
       "check": "scripts/test_git_env.py Sites.test_fault_matrix_git_description",
       "mutations": [
         {

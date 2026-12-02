@@ -1550,7 +1550,7 @@
     },
     {
       "id": "matrix-cell-newlines-kept",
-      "breaks": "A table cell keeps the newlines of its text, so a match that holds one breaks its row",
+      "breaks": "A table cell keeps its text's white space as it is, newlines among it, so a match that holds a newline breaks its row",
       "check": "test_fault_matrix.py, a newline in a match leaves its row one line",
       "mutations": [
         {
@@ -1743,6 +1743,50 @@
       ],
       "expect": {
         "signature": "^FAIL: test_a_page_with_a_targets_table_is_refused_alike \\([\\s\\S]*?: page_refusal\\(\\) accepts a page the reader refuses for its targets table$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-cut-count-of-one-plural",
+      "breaks": "A cut Signature seen cell gives its count of characters left out in the plural even when it is one, as \"1 characters\"",
+      "check": "test_fault_matrix.py, the cut gives how many characters it leaves out",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    unit = \"character\" if left_out == 1 else \"characters\"\n",
+          "new": "    unit = \"characters\"\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_cut_gives_how_many_characters_it_leaves_out"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_cut_gives_how_many_characters_it_leaves_out \\(.*\\(length=401\\)\\n[\\s\\S]*?^AssertionError: '1 characters' != '1 character'$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-git-list-asked-after-the-copy",
+      "breaks": "A run no longer asks git for its list before it copies a tree, so where git cannot give it the run still stops with exit 2, but only when it starts its first command, a tree already copied",
+      "check": "test_fault_matrix.py, without git's list the run stops before any copy",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        git_env.local_env_vars()\n",
+          "new": "        pass\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_without_gits_list_the_run_stops_before_any_copy"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_without_gits_list_the_run_stops_before_any_copy \\([\\s\\S]*?: the stopped run left something under its build root$",
         "exit": 1
       }
     }
