@@ -74,6 +74,49 @@ def path_of(*names):
     return "/" + "/".join(names)
 
 
+def folder_names(root_length, bases):
+    """bases, each lengthened by the same run of x's, the fewest that keep every folder's path
+    under a root of root_length characters from being SHOWN // 2 or one less long: a folder
+    that long, at the start of a match, ends where the first half of its cell ends, or one
+    before, so that no other folder can start before that place and none lies across it."""
+    half = SHOWN // 2
+    for extra in range(2 * len(bases) + 1):
+        names = [base + "x" * extra for base in bases]
+        if not {root_length + 1 + len(name) for name in names} & {half - 1, half}:
+            return names
+    raise AssertionError("no lengthening keeps the folders off the cut")
+
+
+def cut_layout(ends, first, second, marks):
+    """A match laid out as (text, placeholder or None) parts: the folder ends at both ends,
+    first placed to lie across the place the cell's first half ends, second placed to lie across
+    the place its last half begins (across_both_cuts() says whether they do), and every folder
+    of marks between, apart by ',' and '=', which no placeholder rule reads as part of a path,
+    with enough '=' that the match, its folders replaced, is longer than SHOWN."""
+    half = SHOWN // 2
+    parts = [ends, (",", None),
+             ("=" * max(0, half - len(ends[0]) - 1 - len(first[0]) // 2), None), first,
+             (",", None)]
+    for mark in marks:
+        parts += [mark, (",", None)]
+    parts += [("=" * (SHOWN + 50), None), second,
+              ("=" * max(0, half - 1 - len(ends[0]) - len(second[0]) // 2), None),
+              (",", None), ends]
+    return parts
+
+
+def across_both_cuts(parts):
+    """Whether a folder of parts lies across each place the cell is cut: the end of its first
+    SHOWN // 2 characters, and the start of its last."""
+    half = SHOWN // 2
+    spans, start = [], 0
+    for text, mark in parts:
+        spans.append((start, start + len(text), mark))
+        start += len(text)
+    return all(any(first < cut < last for first, last, mark in spans if mark)
+               for cut in (half, start - half))
+
+
 TREE = ["CMakeLists.txt", "CMakePresets.json", "check.py", "payload.txt", "input.bin", "notes.txt"]
 
 
@@ -408,11 +451,20 @@ class Matrix(unittest.TestCase):
         self.assertEqual(self.matrix("--area", "nothing"), 2)
 
     def test_the_report_holds_no_scratch_path(self):
+        """A match naming a file in the scratch tree: the row writes the tree <tree>. HOME is the
+        scratch root and the temporary folder lies in it, so that what the row would show
+        without the tree's mark, <home> and the rest of the path, is the same wherever the
+        checkout lies, and the page passes the gates either way."""
+        temp = self.root / "tmp-zq"
+        temp.mkdir()
         (self.root / "check.py").write_text(
             CHECK.replace('print("CHECK FAILED: payload is broken")',
                           'print("CHECK FAILED in", __file__)'), encoding="utf-8")
         self.define(good_fault(expect={"signature": "CHECK FAILED in .*"}))
-        self.assertEqual(self.matrix(), 0, self.output)
+        with mock.patch.dict(os.environ, {"TMPDIR": str(temp), "HOME": str(self.root)}), \
+                mock.patch.object(tempfile, "tempdir", str(temp)):
+            code = self.matrix()
+        self.assertTrue(code == 0, f"the run exited {code}")
         self.assertTrue(str(self.root) not in self.verdict_row(),
                         "the row shows the scratch root's path")
         self.assertTrue("<tree>" in self.verdict_row(), "the scratch tree is not written <tree>")
@@ -593,9 +645,11 @@ class Matrix(unittest.TestCase):
                       "the page does not state the bound")
         self.assertIn("Every text cell of a row (What it breaks, Check that must catch it, "
                       "Injected in and Signature seen), and each control failure line, is written "
-                      "on one line, with each run of white space as one space, each `|` as `\\|`, "
-                      "each `*` as `\\*` and each backtick as `'`; inside a code-formatted cell, "
-                      "`\\*` shows as written.", header,
+                      "on one line. Each run of white space is one space. Each `|` is written "
+                      "`\\|`, each `*` `\\*` and each backtick `'`; inside a code-formatted cell, "
+                      "`\\*` shows as written. A character that is not printable, and each "
+                      f"`{fm.SHOWN_OPEN}`, is written visibly: `{fm.SHOWN_OPEN}U+`, its code point "
+                      f"in hexadecimal, then `{fm.SHOWN_CLOSE}`.", header,
                       "the page does not say what is done to a cell")
         self.assertEqual(getattr(fm, "SHOWN", None), SHOWN, "the bound is not the one stated")
 
@@ -607,10 +661,9 @@ class Matrix(unittest.TestCase):
         self.assertIn("In the text matched, and nowhere else on the page, three folders are "
                       "written as placeholders: the fault's scratch copy of the tree as `<tree>`, "
                       "then the run's temporary folder as `<tmp>`, then the home folder as "
-                      "`<home>`,", header, "the page does not say what it writes for a path")
-        self.assertIn("The other cells and the control failure lines are written as the fault "
-                      "files and this script give them.", header,
-                      "the page does not say which cells it leaves as they are")
+                      "`<home>`.", header, "the page does not say what it writes for a path")
+        self.assertIn("The other cells and the control failure lines have no folder replaced.",
+                      header, "the page does not say which cells it leaves as they are")
 
     # A match, a control failure line and the pages below hold paths of this run's own folders,
     # and pages a gate refuses. No message of these tests gives one of them, so that a fault
@@ -618,14 +671,17 @@ class Matrix(unittest.TestCase):
 
     def placeholder_folders(self):
         """For the test's length: TMPDIR a symlink to a folder, tempfile's temporary folder
-        another, and HOME a third, all in the scratch root."""
-        real = self.root / "tmp-real-zq"
+        another, and HOME a third, all in the scratch root, their names lengthened as
+        folder_names() gives so that cut_layout() can lay a match out around them."""
+        names = folder_names(len(str(self.root)), ("tmp-real-zq", "tmp-link-zq", "tmp-own-zq",
+                                                   "home-zq"))
+        real = self.root / names[0]
         real.mkdir()
-        link = self.root / "tmp-link-zq"
+        link = self.root / names[1]
         link.symlink_to(real, target_is_directory=True)
-        own = self.root / "tmp-own-zq"
+        own = self.root / names[2]
         own.mkdir()
-        home = self.root / "home-zq"
+        home = self.root / names[3]
         stack = contextlib.ExitStack()
         stack.enter_context(mock.patch.dict(os.environ, {"TMPDIR": str(link),
                                                          "HOME": str(home)}))
@@ -642,53 +698,70 @@ class Matrix(unittest.TestCase):
 
     def test_a_match_holding_the_temp_and_home_folders_shows_neither(self):
         """A match that holds the temporary folder as TMPDIR gives it, resolved and as tempfile
-        gives it, and the home folder, at both ends of the match, across each place its cell is
-        cut and between: the cell is the match with each written <tmp> or <home>, then cut."""
+        gives it, or the home folder: first each alone, in a match short enough that its cell is
+        not cut, which shows the folder's placeholder; then all of them, at both ends of the
+        match, across each place its cell is cut and between: the cell is the match with each
+        written <tmp> or <home>, then cut. A folder whose path is longer than half the cell
+        cannot stand whole in either half of a cut cell, so whether a folder is shown is asked
+        of the short match. That match is the folder's path and "/a", so it is shown whole only
+        while each folder's path is at most SHOWN - 2 characters long: with the scratch root in
+        the checkout's build folder, a checkout path of at most 368 characters. With a longer
+        one the test fails with "a folder's path of ... characters is too long for a match the
+        cell shows whole"."""
         link, real, own, home = self.placeholder_folders()
         marks = [(str(link), "<tmp>"), (str(real), "<tmp>"), (str(own), "<tmp>"),
                  (str(home), "<home>")]
+        shows = ["the cell shows the temporary folder as TMPDIR gives it",
+                 "the cell shows the temporary folder with its links resolved",
+                 "the cell shows the temporary folder as tempfile gives it",
+                 "the cell shows the home folder"]
+        for (form, mark), said in zip(marks, shows):
+            with self.subTest(folder=mark, form=marks.index((form, mark))):
+                self.assertTrue(len(form) + 2 <= SHOWN,
+                                f"a folder's path of {len(form)} characters is too long for a "
+                                "match the cell shows whole")
+                self.printing_fault(f"{form}/a")
+                code, page = self.composed_run()
+                row = next(line for line in page.splitlines() if line.startswith("| `good`"))
+                self.assertTrue(row.endswith(f"| `{mark}/a` |"), said)
+                self.assertTrue(code == 0, f"the run exited {code}")
         half = SHOWN // 2
         for turn in range(len(marks)):
-            at_ends, first_cut, second_cut = (marks[(turn + step) % len(marks)]
-                                              for step in range(3))
-            parts = [at_ends, ("/a,", None)]
-            given = len(at_ends[0]) + 3
-            parts.append(("=" * max(0, half - given - len(first_cut[0]) // 2), None))
-            parts += [first_cut, ("/b,", None)]
-            for form in marks:
-                parts += [form, ("/c,", None)]
-            parts.append(("=" * (SHOWN + 50), None))
-            parts += [second_cut, ("/d", None)]
-            parts.append(("=" * max(0, half - 4 - len(at_ends[0]) - len(second_cut[0]) // 2),
-                          None))
-            parts += [(",", None), at_ends]
+            parts = cut_layout(*(marks[(turn + step) % len(marks)] for step in range(3)), marks)
             text = "".join(form for form, _ in parts)
             shown = "".join(form if mark is None else mark for form, mark in parts)
-            spans = []
-            for form, mark in parts:
-                start = sum(len(text_) for text_, _ in parts[:len(spans)])
-                spans.append((start, start + len(form), mark))
             with self.subTest(turn=turn):
                 self.assertTrue(
-                    all(any(start < cut < end for start, end, mark in spans if mark)
-                        for cut in (half, len(text) - half)),
-                    "the test placed no folder across a place the cell is cut")
+                    across_both_cuts(parts),
+                    "the test could not lay the match out with a folder across each place the "
+                    f"cell is cut, for folder paths of {sorted({len(f) for f, _ in marks})} "
+                    "characters")
                 self.printing_fault(text)
                 code, page = self.composed_run()
                 row = next(line for line in page.splitlines() if line.startswith("| `good`"))
                 cell = row[row.rindex("| `") + 3:-3]
-                self.assertTrue(str(link) not in cell,
-                                "the cell shows the temporary folder as TMPDIR gives it")
-                self.assertTrue(str(real) not in cell,
-                                "the cell shows the temporary folder with its links resolved")
-                self.assertTrue(str(own) not in cell,
-                                "the cell shows the temporary folder as tempfile gives it")
-                self.assertTrue(str(home) not in cell, "the cell shows the home folder")
                 cut = (f"{shown[:half]} [... {len(shown) - SHOWN} characters left out ...] "
                        f"{shown[-half:]}")
                 self.assertTrue(cell == cut,
                                 "the cell is not the match with its folders replaced, then cut")
                 self.assertTrue(code == 0, f"the run exited {code}")
+
+    def test_the_match_layout_puts_a_folder_across_each_cut_for_roots_of_10_to_500_characters(self):
+        """For scratch roots of each length from ten to five hundred characters, the folders
+        placeholder_folders() would make lay out, in each of the match test's four turns, with a
+        folder across each place the cell is cut. This is the layout of the match test's second
+        step alone: its first step's limit on a folder's length is the match test's own."""
+        bases = ("tmp-real-zq", "tmp-link-zq", "tmp-own-zq", "home-zq")
+        unmade = []
+        for length in range(10, 501):
+            root = "/" + "r" * (length - 1)
+            marks = [(f"{root}/{name}", "<x>") for name in folder_names(length, bases)]
+            for turn in range(len(marks)):
+                parts = cut_layout(*(marks[(turn + step) % len(marks)] for step in range(3)),
+                                   marks)
+                if not across_both_cuts(parts):
+                    unmade.append((length, turn))
+        self.assertEqual(unmade, [], "no layout for these root lengths and turns")
 
     def test_a_temp_folder_under_var_or_tmp_is_replaced_with_private_and_without(self):
         """On macOS /var and /tmp are links into /private: a temporary folder under either is
@@ -697,7 +770,8 @@ class Matrix(unittest.TestCase):
                               path_of("private", "var", "folders", "zq", "T")),
                              (path_of("private", "tmp", "zq"), path_of("tmp", "zq"))):
             with self.subTest(given=given), \
-                    mock.patch.dict(os.environ, {"TMPDIR": given}), \
+                    mock.patch.dict(os.environ, {"TMPDIR": given,
+                                                 "HOME": str(self.root / "home-zq")}), \
                     mock.patch.object(tempfile, "tempdir", given):
                 self.assertEqual(fm.with_placeholders(f"{given}/a,{other}/b {other}"),
                                  "<tmp>/a,<tmp>/b <tmp>",
@@ -733,7 +807,7 @@ class Matrix(unittest.TestCase):
         own.mkdir()
         self.define(good_fault(breaks=f"the payload under {shared}/x",
                                command=["{python}", f"{shared}/x.py"]))
-        with mock.patch.dict(os.environ, {"TMPDIR": shared}), \
+        with mock.patch.dict(os.environ, {"TMPDIR": shared, "HOME": str(self.root / "home-zq")}), \
                 mock.patch.object(tempfile, "tempdir", str(own)):
             code, page = self.composed_run()
         row = next(line for line in page.splitlines() if line.startswith("| `good`"))
@@ -799,15 +873,24 @@ class Matrix(unittest.TestCase):
                          "a shorter form is replaced inside a longer one")
 
     def test_the_home_folder_is_found_with_home_unset(self):
-        """Without HOME the home folder is the user's entry, as Path.home() gives it."""
+        """Without HOME the home folder is the user's entry, as Path.home() gives it; where the
+        user has no entry, as in some containers, there is none to give, and the placeholders
+        still run and replace no home folder."""
         import pwd  # noqa: PLC0415
-        home = pwd.getpwuid(os.getuid()).pw_dir
-        if home.rstrip("/") == "":
-            self.skipTest("this user's home folder is /")
         unset = {name: value for name, value in os.environ.items() if name != "HOME"}
-        with mock.patch.dict(os.environ, unset, clear=True):
-            shown = fm.with_placeholders(f"{home}/x")
-        self.assertTrue(shown == "<home>/x", "without HOME the home folder is not written <home>")
+        try:
+            home = pwd.getpwuid(os.getuid()).pw_dir
+        except KeyError:
+            home = None
+        if home is not None and home.rstrip("/"):
+            with mock.patch.dict(os.environ, unset, clear=True):
+                shown = fm.with_placeholders(f"{home}/x")
+            self.assertTrue(shown == "<home>/x",
+                            "without HOME the home folder is not written <home>")
+        with mock.patch.dict(os.environ, unset, clear=True), \
+                mock.patch.object(pwd, "getpwuid", side_effect=KeyError("no entry")):
+            shown = fm.with_placeholders("/x/y")
+        self.assertEqual(shown, "/x/y", "without HOME or a user entry a folder is replaced")
 
     def test_the_gate_checks_scratch_root_is_removed(self):
         """The root the gate check writes the page into is gone after the check, whether the
@@ -847,11 +930,13 @@ class Matrix(unittest.TestCase):
         """A by-id run of the fault whose match is text fails with exit 3, with --out or without,
         and gives the gate's refusal of the page's row, with the page's line, in the words of
         scripts/gates.py, which refuses the page the same way run as a program; the page already
-        at --out's path is left as it was."""
+        at --out's path is left as it was. HOME is a folder of the test's own, so that no home
+        folder of the machine's is a form of the path in text."""
+        env = {"HOME": str(self.root / "home-zq"), **(env or {})}
         self.printing_fault(text)
         report = self.root / "report.md"
         report.write_text("an earlier page\n", encoding="utf-8")
-        with mock.patch.dict(os.environ, env or {}):
+        with mock.patch.dict(os.environ, env):
             code, page = self.composed_run("--only", "good")
         self.assertTrue(code == 3, f"the by-id run with --out exited {code}, not 3, on a page the "
                                    f"{gate} gate refuses")
@@ -874,7 +959,7 @@ class Matrix(unittest.TestCase):
                                                if line.startswith(f"gates: FAIL {gate} ")],
                         f"scripts/gates.py does not refuse the page by the {gate} gate as the run "
                         "said it would")
-        with mock.patch.dict(os.environ, env or {}):
+        with mock.patch.dict(os.environ, env):
             code, _ = self.composed_run("--only", "good", report=False)
         self.assertTrue(code == 3, f"the by-id run without --out exited {code}, not 3, on a page "
                                    f"the {gate} gate refuses")
@@ -933,6 +1018,80 @@ class Matrix(unittest.TestCase):
         self.assertEqual(refused, [f"gates: FAIL {name}: raised RuntimeError: a test"
                                    for name in self.gates_reading_the_page()],
                          "a gate that raises does not refuse the page")
+
+    def test_a_gate_that_exits_refuses_the_page(self):
+        page = self.composed_page()
+        with mock.patch.object(fm.gates, "run_gate", side_effect=SystemExit(2)):
+            try:
+                refused = fm.gate_refusals(page)
+            except SystemExit:
+                self.fail("a gate that exits stops the page check instead of refusing the page")
+        self.assertEqual(refused, [f"gates: FAIL {name}: raised SystemExit: 2"
+                                   for name in self.gates_reading_the_page()],
+                         "a gate that exits does not refuse the page in the stated words")
+
+    def test_a_control_character_in_a_match_is_written_visibly(self):
+        """NUL, ESC, DEL, a C1 control and a zero-width space in a match are each written as
+        the open bracket, U+ and the code point, then the close bracket; a run of white space
+        that holds no space, here a vertical tab and a line separator, is one space."""
+        self.printing_fault("CHECK\0FAILED \x1b[1m\x7f\x9b\u200b\x0b\u2028end")
+        code, page = self.composed_run()
+        row = next(line for line in page.splitlines() if line.startswith("| `good`"))
+        o, c = fm.SHOWN_OPEN, fm.SHOWN_CLOSE
+        self.assertTrue(row.endswith(f"| `CHECK{o}U+0000{c}FAILED {o}U+001B{c}[1m{o}U+007F{c}"
+                                     f"{o}U+009B{c}{o}U+200B{c} end` |"),
+                        f"a control character in a match is not written visibly: {row!r}")
+        self.assertEqual(code, 0, self.output)
+
+    def test_a_written_character_and_its_written_form_read_apart(self):
+        """The open bracket is itself written visibly, so a NUL and the text that would stand
+        for it do not read the same."""
+        o, c = fm.SHOWN_OPEN, fm.SHOWN_CLOSE
+        self.assertNotEqual(fm.table_text("a\0b"), fm.table_text(f"a{o}U+0000{c}b"),
+                            "a NUL and its written form read the same")
+        self.assertEqual(fm.table_text(f"{o}"), f"{o}U+27E6{c}")
+
+    def test_the_compiler_line_writes_a_control_character_visibly(self):
+        compiler = self.root / "compiler.py"
+        compiler.write_text(f"#!{sys.executable}\nimport sys\n"
+                            "sys.stdout.write('cc\\x1b[1m version\\0 9 (x)\\n')\n",
+                            encoding="utf-8")
+        compiler.chmod(0o755)
+        with mock.patch.dict(os.environ, {"CXX": str(compiler)}):
+            described = fm.compiler_description()
+        o, c = fm.SHOWN_OPEN, fm.SHOWN_CLOSE
+        self.assertEqual(described, f"cc{o}U+001B{c}[1m version{o}U+0000{c} 9",
+                         "the compiler line is not written as a cell is")
+
+    def test_a_page_gates_py_reads_as_binary_is_refused(self):
+        """A NUL makes gates.read_text() take the page for binary, and each gate whose file set
+        holds the page passes it unread, scripts/gates.py itself included, though it holds a
+        home path: the page check refuses it, and a run whose page holds one, its cells written
+        as before control characters were written visibly, fails with exit 3 and writes
+        nothing."""
+        page = self.composed_page() + path_of("home", "zq-someone", "x") + "\0\n"
+        refused = fm.gate_refusals(page)
+        self.assertIn("results/fault_matrix.md is read as binary by gates.read_text(), so every "
+                      "gate would pass it unread", refused,
+                      "a page gates.py reads as binary is not refused")
+        code, said = self.gates_over(page, self.gates_reading_the_page())
+        self.assertEqual((code, said), (0, []), "scripts/gates.py reads the page after all")
+
+        def old_cell(text):
+            return (" ".join(text.split()).replace("|", "\\|").replace("*", "\\*")
+                    .replace("`", "'"))
+
+        self.printing_fault("CHECK FAILED \0")
+        report = self.root / "report.md"
+        report.write_text("an earlier page\n", encoding="utf-8")
+        with mock.patch.object(fm, "table_text", old_cell):
+            code = self.matrix("--only", "good")
+        self.assertEqual(code, 3, "a run whose page gates.py reads as binary does not fail")
+        self.assertIn("fault matrix: FAIL scripts/gates.py would refuse this run's page: "
+                      "results/fault_matrix.md is read as binary by gates.read_text(), so every "
+                      f"gate would pass it unread; {report} was not written\n", self.output)
+        self.assertEqual(report.read_text(encoding="utf-8"), "an earlier page\n",
+                         "a page gates.py reads as binary was written")
 
 
 # Each libFuzzer search among the faults, by target: the fewest executions it may run, and the

@@ -69,26 +69,31 @@ gate whose own file set holds the file, run by that script's own code on a scrat
 temporary folder that holds the page alone (gate_refusals()). A page either would refuse fails
 the run with exit 3. The message gives results_table.py's refusal and names each line holding a
 verdict mark, a table row by its fault; and it gives each refusal gates.py would print, a line
-each, which names the gate and the page's line. No page is written then, neither
-over an existing one nor anywhere else. Without --out the composed page's commit line reads
+each, which names the gate and the page's line. A page gates.py's own read_text() would take
+for binary, which every gate would then pass unread, is refused too. No page is written then,
+neither over an existing one nor anywhere else. Without --out the composed page's commit line reads
 unasked, since git gives it only with --out.
 
 In the page every text cell of a row (What it breaks, Check that must catch it, Injected in and
 Signature seen), and each control failure line, is on one line: each run of white space is one
 space, each | is written \\|, each * \\* (so that no ** of a verdict mark stands in it) and each
-backtick '. Signature seen gives the text the signature matched, or the reason no match counts,
-and shows at most SHOWN (400) characters of it: a longer text shows its first and its last
-SHOWN // 2, with the number of characters left out marked between them. In the text a
-signature matched, the only text of a row that a command printed, three folders are written as
-placeholders before that cut, so that the bound and the count apply to the text with its
-folders replaced: the scratch tree the match came from as <tree> (with_tree_mark()), then the
-run's temporary folder (TMPDIR and tempfile's) as <tmp> and the home folder (HOME, or the
-user's entry where HOME is unset) as <home> (with_placeholders()), each as given, with its
-symlinks resolved, and under /var or /tmp with macOS's /private or without. A form of the tree,
-of the home folder or of a temporary folder inside it is replaced whatever stands before it;
-NOT_BEFORE and NOT_AFTER say what else is left alone. No other cell, and no control failure
-line, is changed so: they come from the fault files and this script. The signature is matched
-against the whole output as the command gave it; only the cell is cut.
+backtick '. Each character that is not printable (str.isprintable()), and each SHOWN_OPEN, is
+written visibly as SHOWN_OPEN, U+ and its code point in hexadecimal, then SHOWN_CLOSE, so that
+no cell holds a raw control character and no character written so reads the same as the text
+that writes it (visible()). The compiler line of the header is written the same way. Signature
+seen gives the text the signature matched, or the reason no match counts, and shows at most
+SHOWN (400) characters of it, counted before any character is written visibly or escaped: a
+longer text shows its first and its last SHOWN // 2, with the number of characters left out
+marked between them. In the text a signature matched, the only text of a row that a command
+printed, three folders are written as placeholders before that cut, so that the bound and the
+count apply to the text with its folders replaced: the scratch tree the match came from as
+<tree> (with_tree_mark()), then the run's temporary folder (TMPDIR and tempfile's) as <tmp> and
+the home folder (HOME, or the user's entry where HOME is unset) as <home> (with_placeholders()),
+each as given, with its symlinks resolved, and under /var or /tmp with macOS's /private or
+without. A form of the tree, of the home folder or of a temporary folder inside it is replaced
+whatever stands before it; NOT_BEFORE and NOT_AFTER say what else is left alone. No other cell,
+and no control failure line, is changed so: they come from the fault files and this script. The
+signature is matched against the whole output as the command gave it; only the cell is cut.
 
 Exit codes: 0 every selected fault this host's system can run detected and every control
 passed, 1 otherwise, a run in which no fault ran included (every one selected stale or for
@@ -150,6 +155,10 @@ SHOWN_WORDS = ("four hundred", "two hundred")
 # What a cell writes in place of a path, in the order they are put in: the fault's scratch tree,
 # then the run's temporary folder, then the home folder.
 TREE_MARK, TEMP_MARK, HOME_MARK = "<tree>", "<tmp>", "<home>"
+# The brackets a character is written visibly between in a cell (visible()): the mathematical
+# white square brackets, which neither a Markdown table, a verdict mark nor a gate gives a
+# meaning to.
+SHOWN_OPEN, SHOWN_CLOSE = "\u27e6", "\u27e7"
 # The commit line of the page a run without --out checks: git is asked for it only with --out.
 UNASKED = "unasked, as this run writes no page"
 
@@ -572,11 +581,21 @@ def run_fault(fault, root, build_root, log_dir, keep):
         shutil.rmtree(tree, ignore_errors=True)
 
 
+def visible(text):
+    """text with each character that is not printable, and each SHOWN_OPEN, written as
+    SHOWN_OPEN, U+, its code point in hexadecimal (at least four digits), and SHOWN_CLOSE: a raw
+    NUL would make gates.py read the page as binary and skip it, and an ESC or a DEL would act
+    on a terminal. Writing SHOWN_OPEN so too keeps visible() from writing two different texts
+    the same."""
+    return "".join(character if character.isprintable() and character != SHOWN_OPEN
+                   else f"{SHOWN_OPEN}U+{ord(character):04X}{SHOWN_CLOSE}" for character in text)
+
+
 def table_text(text):
     """Text as one line of a table cell: each run of white space, newlines included, as one
-    space, each | as \\|, each * as \\*, so that no two stand together as a verdict mark's **,
-    and each backtick as '."""
-    return (" ".join(text.split()).replace("|", "\\|").replace("*", "\\*")
+    space, then each character visible() writes so written visibly, then each | as \\|, each *
+    as \\*, so that no two stand together as a verdict mark's **, and each backtick as '."""
+    return (visible(" ".join(text.split())).replace("|", "\\|").replace("*", "\\*")
             .replace("`", "'"))
 
 
@@ -698,7 +717,7 @@ def compiler_description():
                               text=True).stdout
     except (OSError, subprocess.CalledProcessError):
         return "unavailable"
-    return text.splitlines()[0].split(" (")[0]
+    return table_text(text.splitlines()[0].split(" (")[0])
 
 
 def report_text(commit, faults, selection, control_count, control_failures):
@@ -721,19 +740,23 @@ def report_text(commit, faults, selection, control_count, control_failures):
         "command must pass on a clean copy without printing its signature.",
         "",
         "Every text cell of a row (What it breaks, Check that must catch it, Injected in and",
-        "Signature seen), and each control failure line, is written on one line, with each run of",
-        "white space as one space, each `|` as `\\|`, each `*` as `\\*` and each backtick as `'`;",
-        "inside a code-formatted cell, `\\*` shows as written. Signature seen gives the text the",
-        "signature matched, or the reason no match counts. In the text matched, and nowhere else",
-        "on the page, three folders are written as placeholders: the fault's scratch copy of the",
-        "tree as `<tree>`, then the run's temporary folder as `<tmp>`, then the home folder as",
-        "`<home>`, each as given, with its links resolved and, under `/var` or `/tmp`, with",
-        "`/private` before it or without. The other cells and the control failure lines are",
-        "written as the fault files and this script give them. Where the text, its folders",
-        f"replaced, is over {whole} characters long, the cell gives its first {half} and its",
-        f"last {half}, with the number of characters left out marked between them. The",
-        "signature is matched against the whole output as the command gave it; only the cell is",
-        "cut.",
+        "Signature seen), and each control failure line, is written on one line. Each run of",
+        "white space is one space. Each `|` is written `\\|`, each `*` `\\*` and each backtick",
+        "`'`; inside a code-formatted cell, `\\*` shows as written. A character that is not",
+        f"printable, and each `{SHOWN_OPEN}`, is written visibly: `{SHOWN_OPEN}U+`, its code point",
+        f"in hexadecimal, then `{SHOWN_CLOSE}`.",
+        "",
+        "Signature seen gives the text the signature matched, or the reason no match counts.",
+        "The signature is matched against the whole output as the command gave it; only the",
+        "cell is cut. In the text matched, and nowhere else on the page, three folders are",
+        "written as placeholders: the fault's scratch copy of the tree as `<tree>`, then the",
+        "run's temporary folder as `<tmp>`, then the home folder as `<home>`. Each is replaced",
+        "as given, with its links resolved and, under `/var` or `/tmp`, with `/private` before it",
+        "or without. The other cells and the control failure lines have no folder replaced.",
+        "",
+        f"Where the text, its folders replaced, is over {whole} characters long, the cell gives",
+        f"its first {half} and its last {half}, with the number of characters left out marked",
+        "between them. A character written visibly counts as one.",
         "",
         f"- Commit: {commit}",
         f"- Compiler: {compiler_description()}",
@@ -802,14 +825,18 @@ def gate_refusals(page):
     gates.run_gate(), as gates.py runs it, on a scratch root of this run's own in the temporary
     folder that holds the page alone; the root is removed after. At this writing those gates are
     home-path, private-address, private-name, held-vendor, toolchain-path and
-    linux-sampler-rule. A gate that raises refuses the page, in the words gates.py's main()
-    gives such a gate."""
+    linux-sampler-rule. A gate that raises, or exits, refuses the page, in the words gates.py's
+    main() gives such a gate. A page gates.read_text() takes for binary (it holds a NUL), which
+    every gate would pass without reading it, is refused, in a line of its own."""
     refusals = []
     with tempfile.TemporaryDirectory(prefix="fault-matrix-page-") as scratch:
         root = Path(scratch).resolve()
         target = root / "results" / REPORT_NAME
         target.parent.mkdir()
         target.write_text(page, encoding="utf-8")
+        if gates.read_text(target) is None:
+            refusals.append(f"results/{REPORT_NAME} is read as binary by gates.read_text(), so "
+                            "every gate would pass it unread")
         for gate in gates.gates():
             said = io.StringIO()
             try:

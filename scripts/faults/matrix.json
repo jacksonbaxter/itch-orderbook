@@ -1550,12 +1550,12 @@
     },
     {
       "id": "matrix-cell-newlines-kept",
-      "breaks": "A table cell keeps its text's white space as it is, newlines among it, so a match that holds a newline breaks its row",
+      "breaks": "A table cell keeps its text's white space, newlines included, and its other characters that are not printable as they are, so a match that holds a newline breaks its row",
       "check": "test_fault_matrix.py, a newline in a match leaves its row one line",
       "mutations": [
         {
           "file": "scripts/fault_matrix.py",
-          "old": "    return (\" \".join(text.split()).replace(\"|\", \"\\\\|\")",
+          "old": "    return (visible(\" \".join(text.split())).replace(\"|\", \"\\\\|\")",
           "new": "    return (text.replace(\"|\", \"\\\\|\")"
         }
       ],
@@ -1792,7 +1792,7 @@
     },
     {
       "id": "matrix-cell-temp-folder-shown",
-      "breaks": "A match's temporary folder is no longer written as its placeholder, so a match naming a file a test made there shows the folder, and with it the home folder it lies in",
+      "breaks": "A match's temporary folder is no longer written as its placeholder, so a match naming a file a test made there shows the folder's path: whole where it lies outside the home folder, after the home folder's placeholder where it lies inside it",
       "check": "test_fault_matrix.py, a match holding the temp and home folders shows neither",
       "mutations": [
         {
@@ -1808,7 +1808,7 @@
         "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
       ],
       "expect": {
-        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ as\\ TMPDIR\\ gives\\ it$",
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ as\\ TMPDIR\\ gives\\ it$",
         "exit": 1
       }
     },
@@ -1830,7 +1830,7 @@
         "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
       ],
       "expect": {
-        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ shows\\ the\\ home\\ folder$",
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ cell\\ shows\\ the\\ home\\ folder$",
         "exit": 1
       }
     },
@@ -1852,7 +1852,7 @@
         "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
       ],
       "expect": {
-        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ with\\ its\\ links\\ resolved$",
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ with\\ its\\ links\\ resolved$",
         "exit": 1
       }
     },
@@ -1874,7 +1874,7 @@
         "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
       ],
       "expect": {
-        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ as\\ tempfile\\ gives\\ it$",
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ as\\ tempfile\\ gives\\ it$",
         "exit": 1
       }
     },
@@ -1896,7 +1896,7 @@
         "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
       ],
       "expect": {
-        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ is\\ not\\ the\\ match\\ with\\ its\\ folders\\ replaced,\\ then\\ cut$",
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ cell\\ is\\ not\\ the\\ match\\ with\\ its\\ folders\\ replaced,\\ then\\ cut$",
         "exit": 1
       }
     },
@@ -2315,6 +2315,116 @@
       ],
       "expect": {
         "signature": "^FAIL: test_the_gate_checks_scratch_root_is_removed \\([\\s\\S]*?: the\\ gate\\ check's\\ scratch\\ root\\ is\\ left\\ behind\\ after\\ a\\ pass$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-control-character-raw",
+      "breaks": "A table cell no longer writes a character that is not printable visibly, so an escape, a DEL or a zero-width space from a command's output is written to the page as it is, and a NUL makes the page one gates.py reads as binary, which the page check then refuses",
+      "check": "test_fault_matrix.py, a control character in a match is written visibly",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    return (visible(\" \".join(text.split())).replace(\"|\", \"\\\\|\")",
+          "new": "    return (\" \".join(text.split()).replace(\"|\", \"\\\\|\")"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_control_character_in_a_match_is_written_visibly"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_control_character_in_a_match_is_written_visibly \\([\\s\\S]*?: a\\ control\\ character\\ in\\ a\\ match\\ is\\ not\\ written\\ visibly:\\ ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-open-bracket-unwritten",
+      "breaks": "The bracket that opens a character written visibly is left as it is in a text, so a NUL and the text that stands for it read the same",
+      "check": "test_fault_matrix.py, a written character and its written form read apart",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    return \"\".join(character if character.isprintable() and character != SHOWN_OPEN\n",
+          "new": "    return \"\".join(character if character.isprintable()\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_written_character_and_its_written_form_read_apart"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_written_character_and_its_written_form_read_apart \\([\\s\\S]*?: a\\ NUL\\ and\\ its\\ written\\ form\\ read\\ the\\ same$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-compiler-line-raw",
+      "breaks": "The header's compiler line, the first line the compiler prints up to its first ' (', is written as it is, so an escape there is written to the page as it is, and a NUL makes the page one gates.py reads as binary, which the page check then refuses",
+      "check": "test_fault_matrix.py, the compiler line writes a control character visibly",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    return table_text(text.splitlines()[0].split(\" (\")[0])\n",
+          "new": "    return text.splitlines()[0].split(\" (\")[0]\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_compiler_line_writes_a_control_character_visibly"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_compiler_line_writes_a_control_character_visibly \\([\\s\\S]*?: the\\ compiler\\ line\\ is\\ not\\ written\\ as\\ a\\ cell\\ is$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-binary-unread",
+      "breaks": "The page check no longer asks gates.py's own read_text() whether it reads the page as text, so a page it takes for binary, which every gate passes unread, is written",
+      "check": "test_fault_matrix.py, a page gates.py reads as binary is refused",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        if gates.read_text(target) is None:\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_page_gates_py_reads_as_binary_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_page_gates_py_reads_as_binary_is_refused \\([\\s\\S]*?: a\\ page\\ gates\\.py\\ reads\\ as\\ binary\\ is\\ not\\ refused$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-gate-that-exits-escapes",
+      "breaks": "A gate that exits is no longer caught by the page check, so its exit stops the run instead of refusing the page",
+      "check": "test_fault_matrix.py, a gate that exits refuses the page",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "            except (Exception, SystemExit) as error:\n",
+          "new": "            except Exception as error:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_gate_that_exits_refuses_the_page"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_gate_that_exits_refuses_the_page \\([\\s\\S]*?: a\\ gate\\ that\\ exits\\ stops\\ the\\ page\\ check\\ instead\\ of\\ refusing\\ the\\ page$",
         "exit": 1
       }
     }
