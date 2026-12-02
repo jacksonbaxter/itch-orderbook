@@ -61,10 +61,27 @@ copies the tree or starts any command, after it has checked each selected fault 
 for another system, needs git only with --out, for the report's commit; where git cannot give
 the list then, that run too stops with exit 2 and writes no report.
 
+--out writes the report, the page that results/fault_matrix.md holds. Every run that gets as far
+as its faults' verdicts, by id or whole, with --out or without, composes that page and reads it
+with scripts/results_table.py's own code, as that script reads the file (page_refusal()), before
+it reports success. A page that reading would refuse fails the run with exit 3 and a message
+that gives the refusal and names each line holding a verdict mark, a table row by its fault. No
+page is written then, neither over an existing one nor anywhere else. Without --out the composed
+page's commit line reads unasked, since git gives it only with --out.
+
+In the page every text cell of a row (What it breaks, Check that must catch it, Injected in and
+Signature seen), and each control failure line, is on one line: each run of white space is one
+space, each | is written \\|, each * \\* (so that no ** of a verdict mark stands in it) and each
+backtick '. Signature seen gives the text the signature matched, or the reason no match counts,
+and shows at most SHOWN (400) characters of it: a longer text shows its first and its last
+SHOWN // 2, with the number of characters left out marked between them. The signature is still
+matched against the whole output; only the cell is cut.
+
 Exit codes: 0 every selected fault this host's system can run detected and every control
 passed, 1 otherwise, a run in which no fault ran included (every one selected stale or for
 another system), 2 the definitions could not be used, or git could not give the list of its
-repository-location variables.
+repository-location variables, 3 results_table.py would refuse the page the run composed,
+whatever else the run found; no page is written then.
 """
 
 from __future__ import annotations
@@ -85,6 +102,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import git_env  # noqa: E402
+import results_table  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 # check.sh's ITCH_CHECK_JOBS, never more than 6, so that a run outside check.sh can use fewer.
@@ -103,6 +121,17 @@ BUILD_ERROR = "build-error"
 NOT_RUN = "not-run"
 OTHER_HOST = "other-host"
 SYSTEMS = ("Linux", "Darwin")
+
+# The page --out writes: the file results_table.py reads it as, and the most characters of a
+# match, or of a detail, that a row's Signature seen cell shows. A longer one shows its first and
+# last SHOWN // 2 with the number of characters left out between them. Only the cell is cut: the
+# signature is matched against the whole output. The page states the bound in words, which
+# gate_numbers.py does not read as a figure; a test holds the two together.
+REPORT_NAME = "fault_matrix.md"
+SHOWN = 400
+SHOWN_WORDS = ("four hundred", "two hundred")
+# The commit line of the page a run without --out checks: git is asked for it only with --out.
+UNASKED = "unasked, as this run writes no page"
 
 ID_FORMAT = re.compile(r"[a-z0-9][a-z0-9-]*")
 REQUIRED_KEYS = {"id", "breaks", "check", "command", "expect"}
@@ -522,7 +551,24 @@ def run_fault(fault, root, build_root, log_dir, keep):
 
 
 def table_text(text):
-    return " ".join(text.split()).replace("|", "\\|").replace("`", "'")
+    """Text as one line of a table cell: each run of white space, newlines included, as one
+    space, each | as \\|, each * as \\*, so that no two stand together as a verdict mark's **,
+    and each backtick as '."""
+    return (" ".join(text.split()).replace("|", "\\|").replace("*", "\\*")
+            .replace("`", "'"))
+
+
+def excerpt(text):
+    """A Signature seen cell: the text through table_text(), whole when it has at most SHOWN
+    characters; else its first and last SHOWN // 2, each through table_text(), with the number
+    of characters left out marked between them ("1 character", "2 characters")."""
+    if len(text) <= SHOWN:
+        return table_text(text)
+    half = SHOWN // 2
+    left_out = len(text) - 2 * half
+    unit = "character" if left_out == 1 else "characters"
+    return (f"{table_text(text[:half])} [... {left_out} {unit} left out ...] "
+            f"{table_text(text[-half:])}")
 
 
 def describe_injection(fault):
@@ -552,10 +598,12 @@ def compiler_description():
     return text.splitlines()[0].split(" (")[0]
 
 
-def write_report(path, root, faults, selection, control_count, control_failures):
+def report_text(commit, faults, selection, control_count, control_failures):
+    """The page, as --out writes it."""
     passed = sum(fault.status == DETECTED for fault in faults)
     elsewhere = [fault for fault in faults if fault.status == OTHER_HOST]
     run_here = len(faults) - len(elsewhere)
+    whole, half = SHOWN_WORDS
     lines = [
         "# Fault matrix",
         "",
@@ -565,7 +613,16 @@ def write_report(path, root, faults, selection, control_count, control_failures)
         "if the named check fails with the expected signature. Before any mutant runs, every",
         "command must pass on a clean copy without printing its signature.",
         "",
-        f"- Commit: {git_description(root)}",
+        "Every text cell of a row (What it breaks, Check that must catch it, Injected in and",
+        "Signature seen), and each control failure line, is written on one line, with each run of",
+        "white space as one space, each `|` as `\\|`, each `*` as `\\*` and each backtick as `'`;",
+        "inside a code-formatted cell, `\\*` shows as written. Signature seen gives the text the",
+        f"signature matched, or the reason no match counts. Where that text is over {whole}",
+        f"characters long, the cell gives its first {half} and its last {half}, with the",
+        "number of characters left out marked between them. The signature is matched against the",
+        "whole output; only the cell is cut.",
+        "",
+        f"- Commit: {commit}",
         f"- Compiler: {compiler_description()}",
         f"- Host: {platform.system()} {platform.machine()}",
         f"- Selection: {selection}",
@@ -589,14 +646,49 @@ def write_report(path, root, faults, selection, control_count, control_failures)
         "|---|---|---|---|---|---|---|---|",
     ]
     for fault in faults:
-        seen = table_text(fault.matched) if fault.matched else table_text(fault.detail)
+        seen = excerpt(fault.matched or fault.detail)
         code = "" if fault.exit_seen is None else str(fault.exit_seen)
         lines.append(
             f"| `{fault.id}` | {fault.area} | {table_text(fault.breaks)} "
             f"| {table_text(fault.check)} | `{table_text(describe_injection(fault))}` "
             f"| {fault.status} | {code} | `{seen}` |")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return "\n".join(lines) + "\n"
+
+
+def page_refusal(page):
+    """Why scripts/results_table.py would refuse the page as results/fault_matrix.md, in that
+    script's own words, or None. The page is read by that script's own code, in the order its
+    generate() reads the file: fault_row(), then its count of verdict marks (VERDICT_MARK)
+    against the file's rows, of which fault_matrix.md gives none, then targets_table(), each row
+    by verdict_word(), against the verdicts those rows take up, also none."""
+    rows, taken = [], []
+    try:
+        results_table.fault_row(REPORT_NAME, page)
+        marked = len(results_table.VERDICT_MARK.findall(page))
+        if marked != len(rows):
+            return f"results/{REPORT_NAME}: {marked} verdicts in the file, {len(rows)} rows"
+        tabled = sorted((cells["Target"],
+                         results_table.verdict_word(cells.get("Verdict", "no verdict")))
+                        for cells in results_table.targets_table(REPORT_NAME, page))
+        if tabled != sorted(taken):
+            return (f"results/{REPORT_NAME}: its targets table gives {len(tabled)} verdicts, and "
+                    f"the rows here take up {len(taken)}: "
+                    f"{sorted(set(tabled) ^ set(taken))[:4]}")
+    except results_table.TableError as error:
+        return str(error)
+    return None
+
+
+def mark_holders(page):
+    """Each line of the page that holds a verdict mark, a table row by its fault, with how many."""
+    holders = []
+    for line in page.splitlines():
+        count = len(results_table.VERDICT_MARK.findall(line))
+        row = re.match(r"\| `([^`]*)` \|", line)
+        if count:
+            holders.append(f"{count} in the row of {row[1]}" if row
+                           else f"{count} in the line {line[:60]!r}")
+    return holders
 
 
 def select(faults, only, areas):
@@ -616,7 +708,8 @@ def parse_args(argv):
     parser.add_argument("--only", action="append", default=[], metavar="ID")
     parser.add_argument("--area", action="append", default=[], metavar="NAME")
     parser.add_argument("--log-dir", type=Path, help="default <build root>/_logs")
-    parser.add_argument("--out", type=Path, help="write the Markdown table here")
+    parser.add_argument("--out", type=Path,
+                        help="write the page here; every run checks it, written or not")
     parser.add_argument("--keep", action="store_true", help="keep each fault's scratch tree")
     parser.add_argument("--root", type=Path, default=REPO_ROOT, help=argparse.SUPPRESS)
     parser.add_argument("--faults-dir", type=Path, help=argparse.SUPPRESS)
@@ -686,14 +779,26 @@ def run_selected(args, root, faults, build_root):
     selection = "all areas"
     if args.only or args.area:
         selection = "subset: " + ", ".join(args.area + args.only)
-    if args.out:
-        write_report(args.out, root, faults, selection, control_count, control_failures)
+    # Every run composes its page and reads it as results_table.py would, --out or not; a page
+    # that reading refuses is written nowhere, over an existing one least of all.
+    page = report_text(git_description(root) if args.out else UNASKED, faults, selection,
+                       control_count, control_failures)
+    refusal = page_refusal(page)
+    if args.out and refusal is None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(page, encoding="utf-8")
     if not args.keep:
         shutil.rmtree(build_root / "_control", ignore_errors=True)
     print(f"fault matrix: {passed} of {run_here} detected, "
           f"{len(control_failures)} control failures"
           + (f", {len(faults) - run_here} for another system not run" if run_here < len(faults)
              else ""), flush=True)
+    if refusal:
+        holders = ", ".join(mark_holders(page))
+        print("fault matrix: FAIL scripts/results_table.py would refuse this run's page: "
+              f"{refusal}" + (f"; {holders}" if holders else "")
+              + (f"; {args.out} was not written" if args.out else ""), flush=True)
+        return 3
     if not live:
         print("fault matrix: FAIL no fault ran: every one selected is stale or for another "
               "system", flush=True)

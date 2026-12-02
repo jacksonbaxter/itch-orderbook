@@ -1481,6 +1481,270 @@
         "signature": "^FAIL: test_every_fuzz_search_counts_executions_and_reads_no_clock \\([\\s\\S]*alloc\\-pool\\-lifo\\-loses\\-the\\-freed\\-node: its mutations of CMakePresets\\.json, made in order, make \\['fuzz', 'fuzz\\-smoke', 'release'\\] the libFuzzer presets",
         "exit": 1
       }
+    },
+    {
+      "id": "matrix-cell-unbounded",
+      "breaks": "A Signature seen cell shows its whole match however long, as one fault's whole RESULTS.md did",
+      "check": "test_fault_matrix.py, a long match is cut to its first and last part",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    if len(text) <= SHOWN:\n",
+          "new": "    if True:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_long_match_is_cut_to_its_first_and_last_part"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_long_match_is_cut_to_its_first_and_last_part \\([\\s\\S]*?: the cell is not bounded$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-cut-uncounted",
+      "breaks": "A cut Signature seen cell marks the cut without saying how many characters it leaves out",
+      "check": "test_fault_matrix.py, the cut gives how many characters it leaves out",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "[... {left_out} {unit} left out ...]",
+          "new": "[... {unit} left out ...]"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_cut_gives_how_many_characters_it_leaves_out"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_cut_gives_how_many_characters_it_leaves_out \\([\\s\\S]*?: the cut gives no count$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-cut-miscounted",
+      "breaks": "A cut Signature seen cell gives as left out the match's length less one half shown, not less both",
+      "check": "test_fault_matrix.py, the cut gives how many characters it leaves out",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    left_out = len(text) - 2 * half\n",
+          "new": "    left_out = len(text) - half\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_cut_gives_how_many_characters_it_leaves_out"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_cut_gives_how_many_characters_it_leaves_out \\([\\s\\S]*?: the cut's count is wrong$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-newlines-kept",
+      "breaks": "A table cell keeps the newlines of its text, so a match that holds one breaks its row",
+      "check": "test_fault_matrix.py, a newline in a match leaves its row one line",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    return (\" \".join(text.split()).replace(\"|\", \"\\\\|\")",
+          "new": "    return (text.replace(\"|\", \"\\\\|\")"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_newline_in_a_match_leaves_its_row_one_line"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_newline_in_a_match_leaves_its_row_one_line \\([\\s\\S]*?: a newline in the match broke its row: ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-pipes-unescaped",
+      "breaks": "A table cell keeps the pipes of its text unescaped, so a match that holds one splits its row",
+      "check": "test_fault_matrix.py, a pipe in a match is escaped",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": ".replace(\"|\", \"\\\\|\")",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_pipe_in_a_match_is_escaped"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_pipe_in_a_match_is_escaped \\([\\s\\S]*?: a pipe in the match split its row: ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-stars-unescaped",
+      "breaks": "A table cell keeps the asterisks of its text, so a verdict mark in a match, PASS or FAIL between double asterisks, is one results_table.py counts",
+      "check": "test_fault_matrix.py, verdict marks in a match are not read as verdicts",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": ".replace(\"*\", \"\\\\*\")",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_verdict_marks_in_a_match_are_not_read_as_verdicts"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_verdict_marks_in_a_match_are_not_read_as_verdicts \\([\\s\\S]*?3 verdicts in the file, 0 rows; 3 in the row of good[^\\n]*: the match's verdict marks are read as verdicts$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-backticks-kept",
+      "breaks": "A table cell keeps the backticks of its text, so a match that holds one ends its cell's code span",
+      "check": "test_fault_matrix.py, a backtick in a match is written as a quote",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": ".replace(\"`\", \"'\"))",
+          "new": ")"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_backtick_in_a_match_is_written_as_a_quote"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_backtick_in_a_match_is_written_as_a_quote \\([\\s\\S]*?: a backtick in the match ended its code span: ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-unchecked",
+      "breaks": "A run no longer reads its page as results_table.py would, so a page that reader refuses passes and is written",
+      "check": "test_fault_matrix.py, a page the reader would refuse fails the run and is not written",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    refusal = page_refusal(page)\n",
+          "new": "    refusal = None\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_page_the_reader_would_refuse_fails_the_run_and_is_not_written"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_page_the_reader_would_refuse_fails_the_run_and_is_not_written \\([\\s\\S]*?^AssertionError: 0 != 3 : the by-id run with --out passed a page the reader refuses: ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-checked-only-with-out",
+      "breaks": "A run reads its page as results_table.py would only when --out asks for the page, so a run without --out passes a page that reader refuses",
+      "check": "test_fault_matrix.py, a page the reader would refuse fails the run and is not written",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    refusal = page_refusal(page)\n",
+          "new": "    refusal = page_refusal(page) if args.out else None\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_page_the_reader_would_refuse_fails_the_run_and_is_not_written"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_page_the_reader_would_refuse_fails_the_run_and_is_not_written \\([\\s\\S]*?^AssertionError: 0 != 3 : the by-id run without --out passed a page the reader refuses: ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-written-though-refused",
+      "breaks": "A run whose page results_table.py would refuse still writes it at --out, over the page already there",
+      "check": "test_fault_matrix.py, a page the reader would refuse fails the run and is not written",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    if args.out and refusal is None:\n",
+          "new": "    if args.out:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_page_the_reader_would_refuse_fails_the_run_and_is_not_written"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_page_the_reader_would_refuse_fails_the_run_and_is_not_written \\([\\s\\S]*?: a refused page was written over the earlier one$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-check-skips-fault-row",
+      "breaks": "The page check leaves out results_table.py's fault_row(), so a page without the header lines that reader needs passes",
+      "check": "test_fault_matrix.py, a page the reader refuses in fault_row() is refused alike",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        results_table.fault_row(REPORT_NAME, page)\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_page_the_reader_refuses_in_fault_row_is_refused_alike"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_page_the_reader_refuses_in_fault_row_is_refused_alike \\([\\s\\S]*?: page_refusal\\(\\) accepts a page the reader refuses in fault_row\\(\\), its Result line gone$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-check-skips-targets-table",
+      "breaks": "The page check leaves out results_table.py's targets_table(), so a page with a targets table no row takes up passes",
+      "check": "test_fault_matrix.py, a page with a targets table is refused alike",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "for cells in results_table.targets_table(REPORT_NAME, page))",
+          "new": "for cells in [])"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_page_with_a_targets_table_is_refused_alike"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_page_with_a_targets_table_is_refused_alike \\([\\s\\S]*?: page_refusal\\(\\) accepts a page the reader refuses for its targets table$",
+        "exit": 1
+      }
     }
   ]
 }

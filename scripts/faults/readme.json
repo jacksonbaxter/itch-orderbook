@@ -2993,7 +2993,7 @@
         "MissedTargets.test_a_parse_row_judged_on_a_day_not_its_bar_days_is_refused"
       ],
       "expect": {
-        "signature": "^FAIL: test_a_parse_row_judged_on_a_day_not_its_bar_days_is_refused[\\s\\S]*says it is judged on 10302019 there, and its bar is",
+        "signature": "^AssertionError: \"results_table: FAIL results/parse_rate_debian_12302019\\.md: T-PARSE-3's row of 12302019 says it is judged on 10302019 there, and its bar is [^\\n]*?\" not found in ",
         "exit": 1
       }
     },

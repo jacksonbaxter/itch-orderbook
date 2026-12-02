@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -25,6 +26,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fault_matrix as fm  # noqa: E402
+import results_table  # noqa: E402
 
 SCRATCH = fm.REPO_ROOT / "build"
 SCRATCH.mkdir(exist_ok=True)
@@ -62,6 +64,10 @@ PRESETS = {
     "buildPresets": [{"name": "plain", "configurePreset": "plain"}],
 }
 
+# The most characters of a match a Signature seen cell shows, as the page states it in words:
+# fault_matrix.SHOWN, which test_the_page_states_its_bound_in_words holds to it.
+SHOWN = 400
+
 TREE = ["CMakeLists.txt", "CMakePresets.json", "check.py", "payload.txt", "input.bin", "notes.txt"]
 
 
@@ -97,12 +103,13 @@ class Matrix(unittest.TestCase):
         path = self.root / "faults" / f"{area}.json"
         path.write_text(json.dumps(document), encoding="utf-8")
 
-    def matrix(self, *extra):
+    def matrix(self, *extra, report=True):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = fm.main(["--root", str(self.root), "--faults-dir", str(self.root / "faults"),
                             "--build-root", str(self.root / "work"),
-                            "--out", str(self.root / "report.md"), *extra])
+                            *(["--out", str(self.root / "report.md")] if report else []),
+                            *extra])
         self.output = out.getvalue() + err.getvalue()
         return code
 
@@ -402,6 +409,188 @@ class Matrix(unittest.TestCase):
         self.assertEqual(self.matrix(), 0, self.output)
         self.assertNotIn(str(self.root), self.verdict_row())
         self.assertIn("<tree>", self.verdict_row())
+
+    def printing_fault(self, text):
+        """The one fault good, its check made to print text and fail on the broken payload, and
+        its signature text itself, so that the match is text whole."""
+        (self.root / "check.py").write_text(
+            "import sys\nfrom pathlib import Path\n"
+            "if 'good' not in Path(__file__).with_name('payload.txt').read_text():\n"
+            f"    sys.stdout.write({text!r})\n    sys.exit(1)\n", encoding="utf-8")
+        self.define(good_fault(expect={"signature": re.escape(text), "exit": 1}))
+
+    def seen_cell(self):
+        """The good row's Signature seen cell, for a match that holds no backtick or pipe."""
+        row = self.verdict_row()
+        return row[row.rindex("| `") + 3:-3]
+
+    def read_as_results(self, page):
+        """results_table.py's exit and output, run over a copy of the tree's results, its
+        pages and BENCHMARKS.md, with page as results/fault_matrix.md."""
+        root = Path(tempfile.mkdtemp(prefix="reader-", dir=self.root))
+        shutil.copytree(fm.REPO_ROOT / "results", root / "results")
+        for name in ("README.md", "RESULTS.md", "WRITEUP.md", "BENCHMARKS.md"):
+            shutil.copy(fm.REPO_ROOT / name, root / name)
+        (root / "results" / "fault_matrix.md").write_text(page, encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = results_table.main(["--root", str(root)])
+        return code, out.getvalue()
+
+    def test_a_long_match_is_cut_to_its_first_and_last_part(self):
+        text = "".join(f"<{at:04d}>" for at in range(250))
+        self.printing_fault(text)
+        self.assertEqual(self.matrix(), 0, self.output)
+        cell = self.seen_cell()
+        half = SHOWN // 2
+        marker = f" [... {len(text) - SHOWN} characters left out ...] "
+        self.assertLessEqual(len(cell), SHOWN + len(marker), "the cell is not bounded")
+        self.assertTrue(cell.startswith(text[:half] + " [... "), cell)
+        self.assertTrue(cell.endswith(" ...] " + text[-half:]), cell)
+
+    def test_the_cut_gives_how_many_characters_it_leaves_out(self):
+        pattern = "".join(f"<{at:04d}>" for at in range(250))
+        for length in (SHOWN, SHOWN + 1, len(pattern)):
+            with self.subTest(length=length):
+                text = pattern[:length]
+                self.printing_fault(text)
+                self.assertEqual(self.matrix(), 0, self.output)
+                cell = self.seen_cell()
+                if length == SHOWN:
+                    self.assertEqual(cell, text, "a match no longer than the bound is cut")
+                    continue
+                found = re.search(r" \[\.\.\. (.*?) left out \.\.\.\] ", cell)
+                self.assertIsNotNone(found, f"the cut is not marked: {cell}")
+                self.assertRegex(found[1], r"^\d+ characters?$", "the cut gives no count")
+                self.assertEqual(int(found[1].split()[0]), length - SHOWN,
+                                 "the cut's count is wrong")
+                self.assertEqual(found[1], "1 character" if length == SHOWN + 1
+                                 else f"{length - SHOWN} characters",
+                                 "the cut's word for its count is wrong")
+
+    def test_a_newline_in_a_match_leaves_its_row_one_line(self):
+        self.printing_fault("\nfirst\nsecond\n\n third\n")
+        self.assertEqual(self.matrix(), 0, self.output)
+        self.assertTrue(self.verdict_row().endswith("| `first second third` |"),
+                        f"a newline in the match broke its row: {self.verdict_row()!r}")
+
+    def test_a_pipe_in_a_match_is_escaped(self):
+        self.printing_fault("|a|b|")
+        self.assertEqual(self.matrix(), 0, self.output)
+        row = self.verdict_row()
+        self.assertTrue(row.endswith("| `\\|a\\|b\\|` |")
+                        and len(re.split(r"(?<!\\)\|", row)) == 10,
+                        f"a pipe in the match split its row: {row!r}")
+
+    def test_a_backtick_in_a_match_is_written_as_a_quote(self):
+        self.printing_fault("`a`b`")
+        self.assertEqual(self.matrix(), 0, self.output)
+        self.assertTrue(self.verdict_row().endswith("| `'a'b'` |"),
+                        f"a backtick in the match ended its code span: {self.verdict_row()!r}")
+
+    def test_verdict_marks_in_a_match_are_not_read_as_verdicts(self):
+        self.printing_fault("**FAIL** **PASS** **Verdict: NOT_AVAILABLE**")
+        code = self.matrix()
+        self.assertNotIn("verdicts in the file", self.output,
+                         "the match's verdict marks are read as verdicts")
+        self.assertEqual(code, 0, self.output)
+        self.assertTrue(self.verdict_row().endswith(
+            "| `\\*\\*FAIL\\*\\* \\*\\*PASS\\*\\* \\*\\*Verdict: NOT_AVAILABLE\\*\\*` |"),
+            self.verdict_row())
+        page = (self.root / "report.md").read_text(encoding="utf-8")
+        self.assertEqual(results_table.VERDICT_MARK.findall(page), [])
+
+    def test_a_page_from_a_match_of_marks_pipes_backticks_and_newlines_passes_the_reader(self):
+        """The cell of a long match holding verdict marks, pipes, backticks and newlines all
+        through it and at both ends: the page passes results_table.py's own read of a copy of
+        the tree's results, with it as results/fault_matrix.md."""
+        marked = "\n**FAIL**|`**PASS**`|\n**Verdict: NOT_AVAILABLE**\n`|"
+        text = marked + "".join(f"{marked} line {at} | `x` **PASS**\n" for at in range(20)) + marked
+        self.assertGreater(len(text), SHOWN)
+        self.printing_fault(text)
+        self.assertEqual(self.matrix(), 0, self.output)
+        page = (self.root / "report.md").read_text(encoding="utf-8")
+        code, output = self.read_as_results(page)
+        self.assertEqual(code, 0, output)
+        self.assertIn(" characters left out ...] ", self.verdict_row())
+
+    def test_a_page_the_reader_would_refuse_fails_the_run_and_is_not_written(self):
+        """The cell as written before it was bounded and its marks escaped: a by-id run of a
+        fault whose match holds verdict marks fails, with --out or without, and names its row;
+        the page already at --out's path is left as it was."""
+        self.printing_fault("**FAIL** then **PASS**")
+        report = self.root / "report.md"
+        report.write_text("an earlier page\n", encoding="utf-8")
+
+        def old_cell(text):
+            return " ".join(text.split()).replace("|", "\\|").replace("`", "'")
+
+        reading = getattr(fm, "page_refusal", None)
+        with mock.patch.object(fm, "excerpt", old_cell, create=True), \
+                mock.patch.object(fm, "page_refusal", wraps=reading, create=True) as spy:
+            self.assertEqual(self.matrix("--only", "good"), 3,
+                             f"the by-id run with --out passed a page the reader refuses: "
+                             f"{self.output}")
+            printed = self.output
+            self.assertIn("fault matrix: FAIL scripts/results_table.py would refuse this run's "
+                          "page: results/fault_matrix.md: 2 verdicts in the file, 0 rows; 2 in "
+                          f"the row of good; {report} was not written\n", printed)
+            self.assertEqual(report.read_text(encoding="utf-8"), "an earlier page\n",
+                             "a refused page was written over the earlier one")
+            # The real reader, over the very page the run composed and refused, refuses it in
+            # the words the run printed before its list of rows.
+            code, output = self.read_as_results(spy.call_args.args[0])
+            self.assertEqual(code, 1, output)
+            self.assertRegex(output, r"\Aresults_table: FAIL [^\n]*\n\Z")
+            said = output.removeprefix("results_table: FAIL ").removesuffix("\n")
+            self.assertIn(f"would refuse this run's page: {said}; 2 in the row of good;", printed,
+                          "the run's refusal is not the reader's")
+            self.assertEqual(self.matrix("--only", "good", report=False), 3,
+                             f"the by-id run without --out passed a page the reader refuses: "
+                             f"{self.output}")
+            self.assertIn("2 verdicts in the file, 0 rows; 2 in the row of good\n", self.output)
+
+    def composed_page(self):
+        """The page of a run of the one fault good, which the reader takes."""
+        self.define(good_fault())
+        self.assertEqual(self.matrix(), 0, self.output)
+        page = (self.root / "report.md").read_text(encoding="utf-8")
+        self.assertIsNone(fm.page_refusal(page))
+        return page
+
+    def assert_refused_as_the_reader_refuses(self, page, how):
+        refusal = fm.page_refusal(page)
+        self.assertIsNotNone(refusal, f"page_refusal() accepts a page the reader refuses {how}")
+        code, output = self.read_as_results(page)
+        self.assertEqual((code, output), (1, f"results_table: FAIL {refusal}\n"),
+                         "page_refusal()'s refusal is not the reader's")
+
+    def test_a_page_the_reader_refuses_in_fault_row_is_refused_alike(self):
+        page = re.sub(r"^- Result: .*\n", "", self.composed_page(), flags=re.MULTILINE)
+        self.assert_refused_as_the_reader_refuses(page, "in fault_row(), its Result line gone")
+
+    def test_a_page_with_a_targets_table_is_refused_alike(self):
+        page = (self.composed_page() + "\n## Targets\n\n| Target | Verdict |\n|---|---|\n"
+                "| T-DEMO-1 | met |\n")
+        self.assert_refused_as_the_reader_refuses(page, "for its targets table")
+
+    def test_the_page_states_its_bound_in_words(self):
+        """The page's opening lines state the bound, and what is done to a match, in words,
+        which gate_numbers.py does not read as figures, and SHOWN is the bound they state."""
+        self.define(good_fault())
+        self.assertEqual(self.matrix(), 0, self.output)
+        page = (self.root / "report.md").read_text(encoding="utf-8")
+        header = " ".join(page[:page.index("\n|")].split())
+        self.assertIn("Where that text is over four hundred characters long, the cell gives its "
+                      "first two hundred and its last two hundred,", header,
+                      "the page does not state the bound")
+        self.assertIn("Every text cell of a row (What it breaks, Check that must catch it, "
+                      "Injected in and Signature seen), and each control failure line, is written "
+                      "on one line, with each run of white space as one space, each `|` as `\\|`, "
+                      "each `*` as `\\*` and each backtick as `'`; inside a code-formatted cell, "
+                      "`\\*` shows as written.", header,
+                      "the page does not say what is done to a cell")
+        self.assertEqual(getattr(fm, "SHOWN", None), SHOWN, "the bound is not the one stated")
 
 
 # Each libFuzzer search among the faults, by target: the fewest executions it may run, and the
