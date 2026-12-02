@@ -1687,8 +1687,8 @@
       "mutations": [
         {
           "file": "scripts/fault_matrix.py",
-          "old": "    if args.out and refusal is None:\n",
-          "new": "    if args.out:\n"
+          "old": "    if args.out and refusal is None and not vetoes:\n",
+          "new": "    if args.out and not vetoes:\n"
         }
       ],
       "command": [
@@ -1787,6 +1787,534 @@
       ],
       "expect": {
         "signature": "^FAIL: test_without_gits_list_the_run_stops_before_any_copy \\([\\s\\S]*?: the stopped run left something under its build root$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-temp-folder-shown",
+      "breaks": "A match's temporary folder is no longer written as its placeholder, so a match naming a file a test made there shows the folder, and with it the home folder it lies in",
+      "check": "test_fault_matrix.py, a match holding the temp and home folders shows neither",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "             for form in temp_forms()]\n",
+          "new": "             for form in []]\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ as\\ TMPDIR\\ gives\\ it$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-home-shown",
+      "breaks": "A match's home folder is no longer written as its placeholder, so a match naming a path under it outside the tree and the temporary folder shows it",
+      "check": "test_fault_matrix.py, a match holding the temp and home folders shows neither",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    rules += [(HOME_MARK, form, \"\", \"\") for form in homes]\n",
+          "new": "    rules += []\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ shows\\ the\\ home\\ folder$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-resolved-form-shown",
+      "breaks": "A folder is replaced only as given, not with its symlinks resolved, so a match naming the temporary folder by its real path, as a child that resolves it prints it, shows that path",
+      "check": "test_fault_matrix.py, a match holding the temp and home folders shows neither",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        for form in (given, os.path.realpath(given) if given else \"\"):\n",
+          "new": "        for form in (given,):\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ with\\ its\\ links\\ resolved$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-tempfile-folder-shown",
+      "breaks": "The temporary folder is taken from TMPDIR alone, not as tempfile gives it, so where the two differ a match naming tempfile's folder shows it",
+      "check": "test_fault_matrix.py, a match holding the temp and home folders shows neither",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    return path_forms(os.environ.get(\"TMPDIR\"), tempfile.gettempdir())\n",
+          "new": "    return path_forms(os.environ.get(\"TMPDIR\"))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ shows\\ the\\ temporary\\ folder\\ as\\ tempfile\\ gives\\ it$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-cut-before-placeholders",
+      "breaks": "A Signature seen cell is cut before its folders are replaced, so a folder's path across a place the cell is cut is left in it in part",
+      "check": "test_fault_matrix.py, a match holding the temp and home folders shows neither",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        seen = excerpt(with_placeholders(fault.matched) if fault.matched else fault.detail)\n",
+          "new": "        seen = with_placeholders(excerpt(fault.matched)) if fault.matched else excerpt(fault.detail)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_match_holding_the_temp_and_home_folders_shows_neither"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_match_holding_the_temp_and_home_folders_shows_neither \\([\\s\\S]*?: the\\ cell\\ is\\ not\\ the\\ match\\ with\\ its\\ folders\\ replaced,\\ then\\ cut$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-private-form-shown",
+      "breaks": "A temporary folder under /var or /tmp is replaced only as TMPDIR, tempfile and its resolved path give it, not also with macOS's /private before it or without, so a match naming it in the other form shows it",
+      "check": "test_fault_matrix.py, a temp folder under /var or /tmp is replaced with /private and without",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "            for short in (\"/var\", \"/tmp\"):\n",
+          "new": "            for short in ():\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_temp_folder_under_var_or_tmp_is_replaced_with_private_and_without"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_temp_folder_under_var_or_tmp_is_replaced_with_private_and_without \\([\\s\\S]*?: a\\ temporary\\ folder\\ is\\ not\\ replaced\\ with\\ /private\\ and\\ without$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-placeholders-out-of-order",
+      "breaks": "The home folder is replaced before the temporary folder, so a temporary folder inside the home folder is written as the home folder's placeholder and the rest of its path, not as its own",
+      "check": "test_fault_matrix.py, a folder inside another is written by its own placeholder",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    return placeheld(text, rules)\n",
+          "new": "    return placeheld(text, rules[::-1])\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_folder_inside_another_is_written_by_its_own_placeholder"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_folder_inside_another_is_written_by_its_own_placeholder \\([\\s\\S]*?: a\\ folder\\ inside\\ another\\ is\\ not\\ written\\ by\\ its\\ own\\ placeholder$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-tree-shown",
+      "breaks": "A match's scratch tree is no longer written as its placeholder, so a match naming a file in the tree shows the tree's path, written only as far as the temporary or home folder holding it is replaced",
+      "check": "test_fault_matrix.py, the report holds no scratch path",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    fault.matched = with_tree_mark(fault.matched, tree)\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_report_holds_no_scratch_path"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_report_holds_no_scratch_path \\([\\s\\S]*?: the\\ scratch\\ tree\\ is\\ not\\ written\\ <tree>$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-root-home-replaces-everywhere",
+      "breaks": "An empty, root or relative folder is taken as a form to replace, so a HOME or TMPDIR of / or none writes a placeholder all through a cell, and a relative one wherever its name stands",
+      "check": "test_fault_matrix.py, an empty or root folder replaces nothing",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "            if not os.path.isabs(form):\n                continue\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_an_empty_or_root_folder_replaces_nothing"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_empty_or_root_folder_replaces_nothing \\([\\s\\S]*?: an\\ empty,\\ root\\ or\\ relative\\ folder\\ is\\ replaced$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-gates-unchecked",
+      "breaks": "A run no longer holds its page to the gates of gates.py that read the file, so a page with a home path in a cell passes and is written, to be refused by the gates stage of the next full check",
+      "check": "test_fault_matrix.py, a page with a home path fails the run by its gate and is not written",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    vetoes = gate_refusals(page)\n",
+          "new": "    vetoes = []\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_page_with_a_home_path_fails_the_run_by_its_gate_and_is_not_written"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_page_with_a_home_path_fails_the_run_by_its_gate_and_is_not_written \\([\\s\\S]*?: the\\ by\\-id\\ run\\ with\\ \\-\\-out\\ exited\\ 0,\\ not\\ 3,\\ on\\ a\\ page\\ the\\ home\\-path\\ gate\\ refuses$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-written-though-gates-refuse",
+      "breaks": "A run whose page a gate of gates.py would refuse fails with exit 3 but still writes the page at --out, over the page already there",
+      "check": "test_fault_matrix.py, a page with a home path fails the run by its gate and is not written",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    if args.out and refusal is None and not vetoes:\n",
+          "new": "    if args.out and refusal is None:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_page_with_a_home_path_fails_the_run_by_its_gate_and_is_not_written"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_page_with_a_home_path_fails_the_run_by_its_gate_and_is_not_written \\([\\s\\S]*?: a\\ page\\ a\\ gate\\ refuses\\ was\\ written\\ over\\ the\\ earlier\\ one$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-gate-that-raises-passes",
+      "breaks": "A gate that raises over the page is taken as passing it, so a page a broken gate cannot read is written",
+      "check": "test_fault_matrix.py, a gate that raises refuses the page",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "                passed = False\n",
+          "new": "                passed = True\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_gate_that_raises_refuses_the_page"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_gate_that_raises_refuses_the_page \\([\\s\\S]*?: a\\ gate\\ that\\ raises\\ does\\ not\\ refuse\\ the\\ page$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-gates-chosen-from-reads-only",
+      "breaks": "The gates a page is held to are chosen by their reads alone, not their file sets, so the page is held to no gate at all",
+      "check": "test_fault_matrix.py, the page is held to every gate that reads the file",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "                    if target not in set(gate.files(root)) | reads:\n",
+          "new": "                    if target not in reads:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_page_is_held_to_every_gate_that_reads_the_file"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_page_is_held_to_every_gate_that_reads_the_file \\([\\s\\S]*?: the\\ page\\ is\\ not\\ held\\ to\\ every\\ gate\\ that\\ reads\\ the\\ file,\\ and\\ no\\ other$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-definition-cell-placeheld",
+      "breaks": "What it breaks is put through the placeholders, so a committed text changes with the environment, and a placeholder in that cell, which is not code-formatted, vanishes as a tag",
+      "check": "test_fault_matrix.py, a definition cell and a control failure line are written as given",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "            f\"| `{fault.id}` | {fault.area} | {table_text(fault.breaks)} \"\n",
+          "new": "            f\"| `{fault.id}` | {fault.area} | {table_text(with_placeholders(fault.breaks))} \"\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_definition_cell_and_a_control_failure_line_are_written_as_given"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_definition_cell_and_a_control_failure_line_are_written_as_given \\([\\s\\S]*?: a\\ definition\\ cell\\ is\\ put\\ through\\ the\\ placeholders$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-control-line-placeheld",
+      "breaks": "A control failure line, which holds a fault's command as its file gives it and no output, is put through the placeholders, and is not code-formatted, so a placeholder there vanishes as a tag",
+      "check": "test_fault_matrix.py, a definition cell and a control failure line are written as given",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        lines.append(f\"- Control failure: {table_text(failure)}\")\n",
+          "new": "        lines.append(f\"- Control failure: {table_text(with_placeholders(failure))}\")\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_definition_cell_and_a_control_failure_line_are_written_as_given"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_definition_cell_and_a_control_failure_line_are_written_as_given \\([\\s\\S]*?: a\\ control\\ failure\\ line\\ is\\ put\\ through\\ the\\ placeholders$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-tree-after-a-letter-shown",
+      "breaks": "The tree is replaced only where no letter stands before it, so a match holding -I and the tree's include folder, or a repr's \\n and a path in the tree, shows the tree's path",
+      "check": "test_fault_matrix.py, a folder after a letter or an escape is still replaced",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "[(TREE_MARK, form, \"\", NOT_AFTER)",
+          "new": "[(TREE_MARK, form, NOT_BEFORE, NOT_AFTER)"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_folder_after_a_letter_or_an_escape_is_still_replaced"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_folder_after_a_letter_or_an_escape_is_still_replaced \\([\\s\\S]*?: the\\ tree\\ after\\ a\\ letter\\ is\\ not\\ written\\ <tree>$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-temp-in-home-after-a-letter-shown",
+      "breaks": "A temporary folder inside the home folder is replaced only where no letter stands before it, so after -L or \\n it is written as the home folder's placeholder and the rest of its path",
+      "check": "test_fault_matrix.py, a folder after a letter or an escape is still replaced",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "\"\" if within(form, homes) else NOT_BEFORE",
+          "new": "NOT_BEFORE"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_folder_after_a_letter_or_an_escape_is_still_replaced"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_folder_after_a_letter_or_an_escape_is_still_replaced \\([\\s\\S]*?: a\\ temporary\\ folder\\ inside\\ the\\ home\\ folder,\\ after\\ a\\ letter,\\ is\\ not\\ written\\ <tmp>$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-home-after-a-letter-shown",
+      "breaks": "The home folder is replaced only where no letter stands before it, so a match holding -I and a path under it, or a repr's \\n before one, shows the home folder, and the gates refuse the page",
+      "check": "test_fault_matrix.py, a folder after a letter or an escape is still replaced",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "(HOME_MARK, form, \"\", \"\")",
+          "new": "(HOME_MARK, form, NOT_BEFORE, \"\")"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_folder_after_a_letter_or_an_escape_is_still_replaced"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_folder_after_a_letter_or_an_escape_is_still_replaced \\([\\s\\S]*?: the\\ home\\ folder\\ after\\ a\\ letter\\ is\\ not\\ written\\ <home>$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-home-before-a-longer-name-shown",
+      "breaks": "The home folder is replaced only where no name character follows it, so its path followed by _x or by 2 is shown whole, which neither the home-path nor the private-name gate refuses",
+      "check": "test_fault_matrix.py, a longer name after the home folder shows none of it",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "(HOME_MARK, form, \"\", \"\")",
+          "new": "(HOME_MARK, form, \"\", NOT_AFTER)"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_longer_name_after_the_home_folder_shows_none_of_it"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_longer_name_after_the_home_folder_shows_none_of_it \\([\\s\\S]*?: a\\ longer\\ name\\ after\\ the\\ home\\ folder\\ leaves\\ the\\ home\\ folder\\ shown$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-shared-temp-taken-from-a-longer-path",
+      "breaks": "A temporary folder outside the home folder, such as /tmp, is replaced whatever stands before it, so it is taken out of the middle of a longer path such as /a/b/tmp/x",
+      "check": "test_fault_matrix.py, a shared temp folder is replaced only as a path of its own",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "NOT_BEFORE = r\"(?<![\\w.-])\"\n",
+          "new": "NOT_BEFORE = \"\"\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_shared_temp_folder_is_replaced_only_as_a_path_of_its_own"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_shared_temp_folder_is_replaced_only_as_a_path_of_its_own \\([\\s\\S]*?: a\\ shared\\ temporary\\ folder\\ is\\ taken\\ out\\ of\\ a\\ longer\\ path$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-longer-name-half-replaced",
+      "breaks": "A temporary folder or tree is replaced whatever follows it, so a longer name that starts with it, such as /tmp/x-other, is half replaced",
+      "check": "test_fault_matrix.py, a shared temp folder is replaced only as a path of its own",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "NOT_AFTER = r\"(?![\\w-]|\\.[\\w-])\"\n",
+          "new": "NOT_AFTER = \"\"\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_shared_temp_folder_is_replaced_only_as_a_path_of_its_own"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_shared_temp_folder_is_replaced_only_as_a_path_of_its_own \\([\\s\\S]*?: a\\ longer\\ name\\ after\\ a\\ temporary\\ folder\\ is\\ half\\ replaced$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-forms-shortest-first",
+      "breaks": "A folder's forms are replaced shortest first, so /var/... is replaced inside /private/var/... and the page shows /private before the placeholder",
+      "check": "test_fault_matrix.py, a form that ends a longer one is not replaced inside it",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    return sorted(forms, key=lambda form: (-len(form), form))\n",
+          "new": "    return sorted(forms, key=lambda form: (len(form), form))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_form_that_ends_a_longer_one_is_not_replaced_inside_it"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_form_that_ends_a_longer_one_is_not_replaced_inside_it \\([\\s\\S]*?: a\\ shorter\\ form\\ is\\ replaced\\ inside\\ a\\ longer\\ one$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-home-fallback-dropped",
+      "breaks": "The home folder is taken from HOME alone, so where HOME is unset a match naming a path under the user's home folder shows it",
+      "check": "test_fault_matrix.py, the home folder is found with HOME unset",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        home = str(Path.home())\n",
+          "new": "        home = None\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_home_folder_is_found_with_home_unset"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_home_folder_is_found_with_home_unset \\([\\s\\S]*?: without\\ HOME\\ the\\ home\\ folder\\ is\\ not\\ written\\ <home>$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-scratch-root-left",
+      "breaks": "The gate check makes its scratch root and never removes it, so every run leaves a copy of its page in the temporary folder",
+      "check": "test_fault_matrix.py, the gate check's scratch root is removed",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    with tempfile.TemporaryDirectory(prefix=\"fault-matrix-page-\") as scratch:\n",
+          "new": "    with contextlib.nullcontext(tempfile.mkdtemp(prefix=\"fault-matrix-page-\")) as scratch:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_gate_checks_scratch_root_is_removed"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_gate_checks_scratch_root_is_removed \\([\\s\\S]*?: the\\ gate\\ check's\\ scratch\\ root\\ is\\ left\\ behind\\ after\\ a\\ pass$",
         "exit": 1
       }
     }

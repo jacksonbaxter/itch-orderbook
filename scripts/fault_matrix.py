@@ -62,31 +62,46 @@ for another system, needs git only with --out, for the report's commit; where gi
 the list then, that run too stops with exit 2 and writes no report.
 
 --out writes the report, the page that results/fault_matrix.md holds. Every run that gets as far
-as its faults' verdicts, by id or whole, with --out or without, composes that page and reads it
-with scripts/results_table.py's own code, as that script reads the file (page_refusal()), before
-it reports success. A page that reading would refuse fails the run with exit 3 and a message
-that gives the refusal and names each line holding a verdict mark, a table row by its fault. No
-page is written then, neither over an existing one nor anywhere else. Without --out the composed
-page's commit line reads unasked, since git gives it only with --out.
+as its faults' verdicts, by id or whole, with --out or without, composes that page and holds it,
+before it reports success, to the two programs that read that file: scripts/results_table.py,
+by that script's own code, as it reads the file (page_refusal()), and scripts/gates.py, by each
+gate whose own file set holds the file, run by that script's own code on a scratch root in the
+temporary folder that holds the page alone (gate_refusals()). A page either would refuse fails
+the run with exit 3. The message gives results_table.py's refusal and names each line holding a
+verdict mark, a table row by its fault; and it gives each refusal gates.py would print, a line
+each, which names the gate and the page's line. No page is written then, neither
+over an existing one nor anywhere else. Without --out the composed page's commit line reads
+unasked, since git gives it only with --out.
 
 In the page every text cell of a row (What it breaks, Check that must catch it, Injected in and
 Signature seen), and each control failure line, is on one line: each run of white space is one
 space, each | is written \\|, each * \\* (so that no ** of a verdict mark stands in it) and each
 backtick '. Signature seen gives the text the signature matched, or the reason no match counts,
 and shows at most SHOWN (400) characters of it: a longer text shows its first and its last
-SHOWN // 2, with the number of characters left out marked between them. The signature is still
-matched against the whole output; only the cell is cut.
+SHOWN // 2, with the number of characters left out marked between them. In the text a
+signature matched, the only text of a row that a command printed, three folders are written as
+placeholders before that cut, so that the bound and the count apply to the text with its
+folders replaced: the scratch tree the match came from as <tree> (with_tree_mark()), then the
+run's temporary folder (TMPDIR and tempfile's) as <tmp> and the home folder (HOME, or the
+user's entry where HOME is unset) as <home> (with_placeholders()), each as given, with its
+symlinks resolved, and under /var or /tmp with macOS's /private or without. A form of the tree,
+of the home folder or of a temporary folder inside it is replaced whatever stands before it;
+NOT_BEFORE and NOT_AFTER say what else is left alone. No other cell, and no control failure
+line, is changed so: they come from the fault files and this script. The signature is matched
+against the whole output as the command gave it; only the cell is cut.
 
 Exit codes: 0 every selected fault this host's system can run detected and every control
 passed, 1 otherwise, a run in which no fault ran included (every one selected stale or for
 another system), 2 the definitions could not be used, or git could not give the list of its
-repository-location variables, 3 results_table.py would refuse the page the run composed,
-whatever else the run found; no page is written then.
+repository-location variables, 3 results_table.py or a gate of gates.py would refuse the page the
+run composed, whatever else the run found; no page is written then.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
 import json
 import os
 import platform
@@ -95,12 +110,14 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import gates  # noqa: E402
 import git_env  # noqa: E402
 import results_table  # noqa: E402
 
@@ -130,6 +147,9 @@ SYSTEMS = ("Linux", "Darwin")
 REPORT_NAME = "fault_matrix.md"
 SHOWN = 400
 SHOWN_WORDS = ("four hundred", "two hundred")
+# What a cell writes in place of a path, in the order they are put in: the fault's scratch tree,
+# then the run's temporary folder, then the home folder.
+TREE_MARK, TEMP_MARK, HOME_MARK = "<tree>", "<tmp>", "<home>"
 # The commit line of the page a run without --out checks: git is asked for it only with --out.
 UNASKED = "unasked, as this run writes no page"
 
@@ -544,7 +564,9 @@ def run_fault(fault, root, build_root, log_dir, keep):
         code, output = run_logged(command, tree, log, fault.timeout)
         fault.exit_seen = code
         fault.status, fault.detail = judge(fault, code, output)
-    fault.matched = fault.matched.replace(str(tree), "<tree>")
+    # The scratch tree is gone when the page is composed: its path in the match is written
+    # <tree> here, and report_text() puts it through with_placeholders() before it is cut.
+    fault.matched = with_tree_mark(fault.matched, tree)
     fault.seconds = time.monotonic() - started
     if not keep:
         shutil.rmtree(tree, ignore_errors=True)
@@ -569,6 +591,87 @@ def excerpt(text):
     unit = "character" if left_out == 1 else "characters"
     return (f"{table_text(text[:half])} [... {left_out} {unit} left out ...] "
             f"{table_text(text[-half:])}")
+
+
+def path_forms(*paths):
+    """Each way a path may be written in a command's output: as given and with its symlinks
+    resolved, each without a trailing /, and, for one under /var or /tmp, with macOS's /private
+    before it and without. A relative path, an empty one and / alone give none. Longest first,
+    so that no form is replaced inside a longer one."""
+    forms = set()
+    for path in paths:
+        if path is None:
+            continue
+        given = os.fspath(path)
+        for form in (given, os.path.realpath(given) if given else ""):
+            form = form.rstrip("/")
+            if not os.path.isabs(form):
+                continue
+            forms.add(form)
+            for short in ("/var", "/tmp"):
+                if form == short or form.startswith(short + "/"):
+                    forms.add("/private" + form)
+                elif form == "/private" + short or form.startswith("/private" + short + "/"):
+                    forms.add(form.removeprefix("/private"))
+    return sorted(forms, key=lambda form: (-len(form), form))
+
+
+def temp_forms():
+    """The run's temporary folder in each of its forms: TMPDIR as given and tempfile's."""
+    return path_forms(os.environ.get("TMPDIR"), tempfile.gettempdir())
+
+
+def home_forms():
+    """The home folder in each of its forms: HOME as given and as Path.home() gives it."""
+    try:
+        home = str(Path.home())
+    except RuntimeError:
+        home = None
+    return path_forms(os.environ.get("HOME"), home)
+
+
+# What may not stand before a form of a temporary folder outside the home folder, a shared
+# one such as /tmp, so that it is not taken out of the middle of a longer path (/a/b/tmp/x); a
+# form of the tree, of the home folder or of a temporary folder inside it is replaced whatever
+# stands before it, a letter of a flag such as -I or of an escape such as \n included.
+NOT_BEFORE = r"(?<![\w.-])"
+# What may not follow a form of the tree or of a temporary folder, so that a longer name that
+# starts with it (/tmp/x-other, /tmp/x.d) is not half replaced. The home folder's forms are
+# replaced whatever follows: its path followed by _x, by 2 or by .git would otherwise be shown
+# whole, and where no / follows, neither the home-path gate (it needs a / after the login name)
+# nor the private-name gate (it needs no name character after the name) refuses the first two.
+NOT_AFTER = r"(?![\w-]|\.[\w-])"
+
+
+def placeheld(text, rules):
+    """text with each (mark, form, before, after) rule applied in turn: form, where before and
+    after allow it, written as mark."""
+    for mark, form, before, after in rules:
+        text = re.sub(before + re.escape(form) + after, lambda _: mark, text)
+    return text
+
+
+def within(form, folders):
+    """Whether form is one of folders or lies under one."""
+    return any(form == folder or form.startswith(folder + "/") for folder in folders)
+
+
+def with_tree_mark(text, tree):
+    """text with the scratch tree it came from, in each form path_forms() gives, as <tree>: done
+    where the output is judged, since the tree is gone when the page is composed, and so before
+    with_placeholders()."""
+    return placeheld(text, [(TREE_MARK, form, "", NOT_AFTER) for form in path_forms(tree)])
+
+
+def with_placeholders(text):
+    """text with the run's temporary folder written <tmp>, then the home folder <home>, each in
+    every form path_forms() gives. report_text() puts the text a signature matched through this,
+    after with_tree_mark(), and cuts its cell only after it; no other text of the page."""
+    homes = home_forms()
+    rules = [(TEMP_MARK, form, "" if within(form, homes) else NOT_BEFORE, NOT_AFTER)
+             for form in temp_forms()]
+    rules += [(HOME_MARK, form, "", "") for form in homes]
+    return placeheld(text, rules)
 
 
 def describe_injection(fault):
@@ -599,7 +702,11 @@ def compiler_description():
 
 
 def report_text(commit, faults, selection, control_count, control_failures):
-    """The page, as --out writes it."""
+    """The page, as --out writes it. The text a signature matched, the only text of a row that a
+    command printed, goes through with_placeholders() before excerpt() cuts it, so that a path
+    is replaced whole before any cut. What it breaks, Check that must catch it, Injected in, a
+    detail and a control failure line come from the fault files and this script, not from a
+    command's output, and are written as table_text() gives them."""
     passed = sum(fault.status == DETECTED for fault in faults)
     elsewhere = [fault for fault in faults if fault.status == OTHER_HOST]
     run_here = len(faults) - len(elsewhere)
@@ -617,10 +724,16 @@ def report_text(commit, faults, selection, control_count, control_failures):
         "Signature seen), and each control failure line, is written on one line, with each run of",
         "white space as one space, each `|` as `\\|`, each `*` as `\\*` and each backtick as `'`;",
         "inside a code-formatted cell, `\\*` shows as written. Signature seen gives the text the",
-        f"signature matched, or the reason no match counts. Where that text is over {whole}",
-        f"characters long, the cell gives its first {half} and its last {half}, with the",
-        "number of characters left out marked between them. The signature is matched against the",
-        "whole output; only the cell is cut.",
+        "signature matched, or the reason no match counts. In the text matched, and nowhere else",
+        "on the page, three folders are written as placeholders: the fault's scratch copy of the",
+        "tree as `<tree>`, then the run's temporary folder as `<tmp>`, then the home folder as",
+        "`<home>`, each as given, with its links resolved and, under `/var` or `/tmp`, with",
+        "`/private` before it or without. The other cells and the control failure lines are",
+        "written as the fault files and this script give them. Where the text, its folders",
+        f"replaced, is over {whole} characters long, the cell gives its first {half} and its",
+        f"last {half}, with the number of characters left out marked between them. The",
+        "signature is matched against the whole output as the command gave it; only the cell is",
+        "cut.",
         "",
         f"- Commit: {commit}",
         f"- Compiler: {compiler_description()}",
@@ -646,7 +759,7 @@ def report_text(commit, faults, selection, control_count, control_failures):
         "|---|---|---|---|---|---|---|---|",
     ]
     for fault in faults:
-        seen = excerpt(fault.matched or fault.detail)
+        seen = excerpt(with_placeholders(fault.matched) if fault.matched else fault.detail)
         code = "" if fault.exit_seen is None else str(fault.exit_seen)
         lines.append(
             f"| `{fault.id}` | {fault.area} | {table_text(fault.breaks)} "
@@ -657,10 +770,12 @@ def report_text(commit, faults, selection, control_count, control_failures):
 
 def page_refusal(page):
     """Why scripts/results_table.py would refuse the page as results/fault_matrix.md, in that
-    script's own words, or None. The page is read by that script's own code, in the order its
-    generate() reads the file: fault_row(), then its count of verdict marks (VERDICT_MARK)
-    against the file's rows, of which fault_matrix.md gives none, then targets_table(), each row
-    by verdict_word(), against the verdicts those rows take up, also none."""
+    script's own words, or None: of the two programs a run holds its page to, this is
+    results_table.py; gate_refusals() is gates.py. The page is read by that script's own code,
+    in the order its generate() reads the file: fault_row(), then its count of verdict marks
+    (VERDICT_MARK) against the file's rows, of which fault_matrix.md gives none, then
+    targets_table(), each row by verdict_word(), against the verdicts those rows take up, also
+    none."""
     rows, taken = [], []
     try:
         results_table.fault_row(REPORT_NAME, page)
@@ -677,6 +792,39 @@ def page_refusal(page):
     except results_table.TableError as error:
         return str(error)
     return None
+
+
+def gate_refusals(page):
+    """Each line in which scripts/gates.py would refuse the page as results/fault_matrix.md,
+    in that script's own words ("gates: FAIL <gate> results/fault_matrix.md:<line>: ..."),
+    or [] where none would. The page is held to every gate whose own file set, or whose reads,
+    holds results/fault_matrix.md, found at run time from gates.gates(), and each is run by
+    gates.run_gate(), as gates.py runs it, on a scratch root of this run's own in the temporary
+    folder that holds the page alone; the root is removed after. At this writing those gates are
+    home-path, private-address, private-name, held-vendor, toolchain-path and
+    linux-sampler-rule. A gate that raises refuses the page, in the words gates.py's main()
+    gives such a gate."""
+    refusals = []
+    with tempfile.TemporaryDirectory(prefix="fault-matrix-page-") as scratch:
+        root = Path(scratch).resolve()
+        target = root / "results" / REPORT_NAME
+        target.parent.mkdir()
+        target.write_text(page, encoding="utf-8")
+        for gate in gates.gates():
+            said = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(said):
+                    reads = {root / name for name in gate.reads}
+                    if target not in set(gate.files(root)) | reads:
+                        continue
+                    passed = gates.run_gate(gate, root)
+            except (Exception, SystemExit) as error:
+                said.write(f"gates: FAIL {gate.name}: raised {type(error).__name__}: {error}\n")
+                passed = False
+            if not passed:
+                refusals += [line for line in said.getvalue().splitlines()
+                             if line.startswith("gates: FAIL ")]
+    return refusals
 
 
 def mark_holders(page):
@@ -779,12 +927,14 @@ def run_selected(args, root, faults, build_root):
     selection = "all areas"
     if args.only or args.area:
         selection = "subset: " + ", ".join(args.area + args.only)
-    # Every run composes its page and reads it as results_table.py would, --out or not; a page
-    # that reading refuses is written nowhere, over an existing one least of all.
+    # Every run composes its page and reads it as results_table.py would and as every gate of
+    # gates.py that reads the file would, --out or not; a page either refuses is written
+    # nowhere, over an existing one least of all.
     page = report_text(git_description(root) if args.out else UNASKED, faults, selection,
                        control_count, control_failures)
     refusal = page_refusal(page)
-    if args.out and refusal is None:
+    vetoes = gate_refusals(page)
+    if args.out and refusal is None and not vetoes:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(page, encoding="utf-8")
     if not args.keep:
@@ -793,11 +943,15 @@ def run_selected(args, root, faults, build_root):
           f"{len(control_failures)} control failures"
           + (f", {len(faults) - run_here} for another system not run" if run_here < len(faults)
              else ""), flush=True)
+    unwritten = f"; {args.out} was not written" if args.out else ""
     if refusal:
         holders = ", ".join(mark_holders(page))
         print("fault matrix: FAIL scripts/results_table.py would refuse this run's page: "
-              f"{refusal}" + (f"; {holders}" if holders else "")
-              + (f"; {args.out} was not written" if args.out else ""), flush=True)
+              f"{refusal}" + (f"; {holders}" if holders else "") + unwritten, flush=True)
+    for veto in vetoes:
+        print(f"fault matrix: FAIL scripts/gates.py would refuse this run's page: {veto}"
+              + unwritten, flush=True)
+    if refusal or vetoes:
         return 3
     if not live:
         print("fault matrix: FAIL no fault ran: every one selected is stale or for another "

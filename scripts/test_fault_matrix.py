@@ -68,6 +68,12 @@ PRESETS = {
 # fault_matrix.SHOWN, which test_the_page_states_its_bound_in_words holds to it.
 SHOWN = 400
 
+
+def path_of(*names):
+    """An absolute path from its names: no path a gate refuses is written whole in this file."""
+    return "/" + "/".join(names)
+
+
 TREE = ["CMakeLists.txt", "CMakePresets.json", "check.py", "payload.txt", "input.bin", "notes.txt"]
 
 
@@ -407,8 +413,9 @@ class Matrix(unittest.TestCase):
                           'print("CHECK FAILED in", __file__)'), encoding="utf-8")
         self.define(good_fault(expect={"signature": "CHECK FAILED in .*"}))
         self.assertEqual(self.matrix(), 0, self.output)
-        self.assertNotIn(str(self.root), self.verdict_row())
-        self.assertIn("<tree>", self.verdict_row())
+        self.assertTrue(str(self.root) not in self.verdict_row(),
+                        "the row shows the scratch root's path")
+        self.assertTrue("<tree>" in self.verdict_row(), "the scratch tree is not written <tree>")
 
     def printing_fault(self, text):
         """The one fault good, its check made to print text and fail on the broken payload, and
@@ -581,8 +588,8 @@ class Matrix(unittest.TestCase):
         self.assertEqual(self.matrix(), 0, self.output)
         page = (self.root / "report.md").read_text(encoding="utf-8")
         header = " ".join(page[:page.index("\n|")].split())
-        self.assertIn("Where that text is over four hundred characters long, the cell gives its "
-                      "first two hundred and its last two hundred,", header,
+        self.assertIn("Where the text, its folders replaced, is over four hundred characters long, "
+                      "the cell gives its first two hundred and its last two hundred,", header,
                       "the page does not state the bound")
         self.assertIn("Every text cell of a row (What it breaks, Check that must catch it, "
                       "Injected in and Signature seen), and each control failure line, is written "
@@ -591,6 +598,341 @@ class Matrix(unittest.TestCase):
                       "`\\*` shows as written.", header,
                       "the page does not say what is done to a cell")
         self.assertEqual(getattr(fm, "SHOWN", None), SHOWN, "the bound is not the one stated")
+
+    def test_the_page_says_which_paths_it_writes_as_placeholders(self):
+        """The page's opening lines say, in words, which folders it writes as placeholders, and
+        where."""
+        page = self.composed_page()
+        header = " ".join(page[:page.index("\n|")].split())
+        self.assertIn("In the text matched, and nowhere else on the page, three folders are "
+                      "written as placeholders: the fault's scratch copy of the tree as `<tree>`, "
+                      "then the run's temporary folder as `<tmp>`, then the home folder as "
+                      "`<home>`,", header, "the page does not say what it writes for a path")
+        self.assertIn("The other cells and the control failure lines are written as the fault "
+                      "files and this script give them.", header,
+                      "the page does not say which cells it leaves as they are")
+
+    # A match, a control failure line and the pages below hold paths of this run's own folders,
+    # and pages a gate refuses. No message of these tests gives one of them, so that a fault
+    # caught here puts none of them into its own row of the page.
+
+    def placeholder_folders(self):
+        """For the test's length: TMPDIR a symlink to a folder, tempfile's temporary folder
+        another, and HOME a third, all in the scratch root."""
+        real = self.root / "tmp-real-zq"
+        real.mkdir()
+        link = self.root / "tmp-link-zq"
+        link.symlink_to(real, target_is_directory=True)
+        own = self.root / "tmp-own-zq"
+        own.mkdir()
+        home = self.root / "home-zq"
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.dict(os.environ, {"TMPDIR": str(link),
+                                                         "HOME": str(home)}))
+        stack.enter_context(mock.patch.object(tempfile, "tempdir", str(own)))
+        self.addCleanup(stack.close)
+        return link, real, own, home
+
+    def composed_run(self, *extra, report=True):
+        """The run's exit and the page it composed, written or not."""
+        with mock.patch.object(fm, "page_refusal", wraps=fm.page_refusal) as spy:
+            code = self.matrix(*extra, report=report)
+        self.assertTrue(spy.called, "the run composed no page")
+        return code, spy.call_args.args[0]
+
+    def test_a_match_holding_the_temp_and_home_folders_shows_neither(self):
+        """A match that holds the temporary folder as TMPDIR gives it, resolved and as tempfile
+        gives it, and the home folder, at both ends of the match, across each place its cell is
+        cut and between: the cell is the match with each written <tmp> or <home>, then cut."""
+        link, real, own, home = self.placeholder_folders()
+        marks = [(str(link), "<tmp>"), (str(real), "<tmp>"), (str(own), "<tmp>"),
+                 (str(home), "<home>")]
+        half = SHOWN // 2
+        for turn in range(len(marks)):
+            at_ends, first_cut, second_cut = (marks[(turn + step) % len(marks)]
+                                              for step in range(3))
+            parts = [at_ends, ("/a,", None)]
+            given = len(at_ends[0]) + 3
+            parts.append(("=" * max(0, half - given - len(first_cut[0]) // 2), None))
+            parts += [first_cut, ("/b,", None)]
+            for form in marks:
+                parts += [form, ("/c,", None)]
+            parts.append(("=" * (SHOWN + 50), None))
+            parts += [second_cut, ("/d", None)]
+            parts.append(("=" * max(0, half - 4 - len(at_ends[0]) - len(second_cut[0]) // 2),
+                          None))
+            parts += [(",", None), at_ends]
+            text = "".join(form for form, _ in parts)
+            shown = "".join(form if mark is None else mark for form, mark in parts)
+            spans = []
+            for form, mark in parts:
+                start = sum(len(text_) for text_, _ in parts[:len(spans)])
+                spans.append((start, start + len(form), mark))
+            with self.subTest(turn=turn):
+                self.assertTrue(
+                    all(any(start < cut < end for start, end, mark in spans if mark)
+                        for cut in (half, len(text) - half)),
+                    "the test placed no folder across a place the cell is cut")
+                self.printing_fault(text)
+                code, page = self.composed_run()
+                row = next(line for line in page.splitlines() if line.startswith("| `good`"))
+                cell = row[row.rindex("| `") + 3:-3]
+                self.assertTrue(str(link) not in cell,
+                                "the cell shows the temporary folder as TMPDIR gives it")
+                self.assertTrue(str(real) not in cell,
+                                "the cell shows the temporary folder with its links resolved")
+                self.assertTrue(str(own) not in cell,
+                                "the cell shows the temporary folder as tempfile gives it")
+                self.assertTrue(str(home) not in cell, "the cell shows the home folder")
+                cut = (f"{shown[:half]} [... {len(shown) - SHOWN} characters left out ...] "
+                       f"{shown[-half:]}")
+                self.assertTrue(cell == cut,
+                                "the cell is not the match with its folders replaced, then cut")
+                self.assertTrue(code == 0, f"the run exited {code}")
+
+    def test_a_temp_folder_under_var_or_tmp_is_replaced_with_private_and_without(self):
+        """On macOS /var and /tmp are links into /private: a temporary folder under either is
+        replaced in both forms, whichever of them TMPDIR and tempfile give."""
+        for given, other in ((path_of("var", "folders", "zq", "T"),
+                              path_of("private", "var", "folders", "zq", "T")),
+                             (path_of("private", "tmp", "zq"), path_of("tmp", "zq"))):
+            with self.subTest(given=given), \
+                    mock.patch.dict(os.environ, {"TMPDIR": given}), \
+                    mock.patch.object(tempfile, "tempdir", given):
+                self.assertEqual(fm.with_placeholders(f"{given}/a,{other}/b {other}"),
+                                 "<tmp>/a,<tmp>/b <tmp>",
+                                 "a temporary folder is not replaced with /private and without")
+
+    def test_a_folder_inside_another_is_written_by_its_own_placeholder(self):
+        """The scratch tree inside the temporary folder inside the home folder: each is written
+        by its own placeholder, the tree first, then the temporary folder, then the home."""
+        home = self.root / "home-zq"
+        temp = home / "tmp"
+        tree = temp / "faults" / "good"
+        with mock.patch.dict(os.environ, {"TMPDIR": str(temp), "HOME": str(home)}), \
+                mock.patch.object(tempfile, "tempdir", str(temp)):
+            shown = fm.with_placeholders(fm.with_tree_mark(f"{tree}/a {temp}/b {home}/c", tree))
+        self.assertEqual(shown, "<tree>/a <tmp>/b <home>/c",
+                         "a folder inside another is not written by its own placeholder")
+
+    def test_an_empty_or_root_folder_replaces_nothing(self):
+        """A home or temporary folder that is empty, / or relative gives no form to replace."""
+        text = "/usr/bin/env ran tmp/x in /, then ./y"
+        for folder in ("", "/", "tmp"):
+            with self.subTest(folder=folder), \
+                    mock.patch.dict(os.environ, {"TMPDIR": folder, "HOME": folder}), \
+                    mock.patch.object(tempfile, "tempdir", folder):
+                self.assertEqual(fm.with_placeholders(text), text,
+                                 "an empty, root or relative folder is replaced")
+
+    def test_a_definition_cell_and_a_control_failure_line_are_written_as_given(self):
+        """What it breaks, and a control failure line, come from the fault file, not from a
+        command's output: a temporary folder in either is written as the file gives it."""
+        shared = path_of("var", "zq-shared")
+        own = self.root / "tmp-own-zq"
+        own.mkdir()
+        self.define(good_fault(breaks=f"the payload under {shared}/x",
+                               command=["{python}", f"{shared}/x.py"]))
+        with mock.patch.dict(os.environ, {"TMPDIR": shared}), \
+                mock.patch.object(tempfile, "tempdir", str(own)):
+            code, page = self.composed_run()
+        row = next(line for line in page.splitlines() if line.startswith("| `good`"))
+        self.assertIn(f"| the payload under {shared}/x |", row,
+                      "a definition cell is put through the placeholders")
+        self.assertIn(f"- Control failure: {{python}} {shared}/x.py: exited 2 on the clean tree\n",
+                      page, "a control failure line is put through the placeholders")
+        self.assertEqual(code, 1, self.output)
+
+    def test_a_folder_after_a_letter_or_an_escape_is_still_replaced(self):
+        """A compiler flag (-I, -L) or a repr escape (\\n) puts a letter straight before a path:
+        the tree, a temporary folder inside the home folder and the home folder are replaced
+        there all the same."""
+        home = self.root / "home-zq"
+        temp = home / "tmp"
+        tree = temp / "faults" / "good"
+        with mock.patch.dict(os.environ, {"TMPDIR": str(temp), "HOME": str(home)}), \
+                mock.patch.object(tempfile, "tempdir", str(temp)):
+            self.assertTrue(fm.with_tree_mark(f"-I{tree}/include '\\n{tree}/a'", tree)
+                            == "-I<tree>/include '\\n<tree>/a'",
+                            "the tree after a letter is not written <tree>")
+            self.assertTrue(fm.with_placeholders(f"-L{temp}/lib '\\n{temp}/b'")
+                            == "-L<tmp>/lib '\\n<tmp>/b'",
+                            "a temporary folder inside the home folder, after a letter, is not "
+                            "written <tmp>")
+            self.assertTrue(fm.with_placeholders(f"-I{home}/include '\\n{home}/c'")
+                            == "-I<home>/include '\\n<home>/c'",
+                            "the home folder after a letter is not written <home>")
+
+    def test_a_longer_name_after_the_home_folder_shows_none_of_it(self):
+        """The home folder's path followed by _x, by 2 or by .git: each is written from <home> on,
+        so that no part of the home folder is shown."""
+        home = self.root / "home-zq"
+        temp = self.root / "tmp-zq"
+        with mock.patch.dict(os.environ, {"TMPDIR": str(temp), "HOME": str(home)}), \
+                mock.patch.object(tempfile, "tempdir", str(temp)):
+            shown = fm.with_placeholders(f"{home}_x {home}2 {home}.git/y {home}")
+        self.assertTrue(shown == "<home>_x <home>2 <home>.git/y <home>",
+                        "a longer name after the home folder leaves the home folder shown")
+
+    def test_a_shared_temp_folder_is_replaced_only_as_a_path_of_its_own(self):
+        """A temporary folder outside the home folder, such as /tmp, is left where it is the
+        middle of a longer path or follows a letter (-I/tmp/x is left too: the folder is
+        shared, not private, and the letter cannot be told from a longer path's), and where a
+        longer name starts with it; it is replaced as a path of its own."""
+        shared = path_of("tmp", "zq")
+        with mock.patch.dict(os.environ, {"TMPDIR": shared, "HOME": str(self.root / "home-zq")}), \
+                mock.patch.object(tempfile, "tempdir", shared):
+            inside = f"/a/b{shared}/x -I{shared}/y"
+            self.assertEqual(fm.with_placeholders(inside), inside,
+                             "a shared temporary folder is taken out of a longer path")
+            longer = f"{shared}-other/z {shared}.d/w {shared}/v"
+            self.assertEqual(fm.with_placeholders(longer),
+                             f"{shared}-other/z {shared}.d/w <tmp>/v",
+                             "a longer name after a temporary folder is half replaced")
+
+    def test_a_form_that_ends_a_longer_one_is_not_replaced_inside_it(self):
+        """/var/... and /private/var/... are forms of one tree: the longer is replaced first,
+        so that the shorter is not replaced inside it."""
+        tree = path_of("var", "folders", "zq", "faults", "good")
+        longer = path_of("private", "var", "folders", "zq", "faults", "good")
+        self.assertEqual(fm.with_tree_mark(f"{longer}/x {tree}/y", tree), "<tree>/x <tree>/y",
+                         "a shorter form is replaced inside a longer one")
+
+    def test_the_home_folder_is_found_with_home_unset(self):
+        """Without HOME the home folder is the user's entry, as Path.home() gives it."""
+        import pwd  # noqa: PLC0415
+        home = pwd.getpwuid(os.getuid()).pw_dir
+        if home.rstrip("/") == "":
+            self.skipTest("this user's home folder is /")
+        unset = {name: value for name, value in os.environ.items() if name != "HOME"}
+        with mock.patch.dict(os.environ, unset, clear=True):
+            shown = fm.with_placeholders(f"{home}/x")
+        self.assertTrue(shown == "<home>/x", "without HOME the home folder is not written <home>")
+
+    def test_the_gate_checks_scratch_root_is_removed(self):
+        """The root the gate check writes the page into is gone after the check, whether the
+        page passes or is refused."""
+        page = self.composed_page()
+        refused = page + path_of("home", "zq-someone", "x") + "\n"
+        temp = self.root / "gate-temp"
+        temp.mkdir()
+        with mock.patch.object(tempfile, "tempdir", str(temp)):
+            self.assertEqual(fm.gate_refusals(page), [], "a gate refuses a clean page")
+            self.assertTrue(not any(temp.iterdir()),
+                            "the gate check's scratch root is left behind after a pass")
+            self.assertTrue(fm.gate_refusals(refused), "a page with a home path passes the gates")
+            self.assertTrue(not any(temp.iterdir()),
+                            "the gate check's scratch root is left behind after a refusal")
+
+    def gates_over(self, page, names, env=None):
+        """scripts/gates.py's exit and its FAIL lines, the script run as a program with --only
+        each of names over a root that holds page alone, as results/fault_matrix.md."""
+        root = Path(tempfile.mkdtemp(prefix="gates-", dir=self.root))
+        (root / "results").mkdir()
+        (root / "results" / "fault_matrix.md").write_text(page, encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, "-B", str(fm.REPO_ROOT / "scripts" / "gates.py"), "--root", str(root),
+             *[word for name in names for word in ("--only", name)]],
+            capture_output=True, text=True, env={**os.environ, **(env or {})}, check=False)
+        return result.returncode, [line for line in result.stdout.splitlines()
+                                   if line.startswith("gates: FAIL ")]
+
+    @staticmethod
+    def gates_reading_the_page():
+        """The gates whose file set in this tree holds results/fault_matrix.md, in order."""
+        page = fm.REPO_ROOT / "results" / "fault_matrix.md"
+        return [gate.name for gate in fm.gates.gates() if page in set(gate.files(fm.REPO_ROOT))]
+
+    def assert_run_refused_by_gate(self, text, gate, env=None):
+        """A by-id run of the fault whose match is text fails with exit 3, with --out or without,
+        and gives the gate's refusal of the page's row, with the page's line, in the words of
+        scripts/gates.py, which refuses the page the same way run as a program; the page already
+        at --out's path is left as it was."""
+        self.printing_fault(text)
+        report = self.root / "report.md"
+        report.write_text("an earlier page\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, env or {}):
+            code, page = self.composed_run("--only", "good")
+        self.assertTrue(code == 3, f"the by-id run with --out exited {code}, not 3, on a page the "
+                                   f"{gate} gate refuses")
+        lead = "fault matrix: FAIL scripts/gates.py would refuse this run's page: "
+        given = [line.removeprefix(lead) for line in self.output.splitlines()
+                 if line.startswith(lead)]
+        unwritten = f"; {report} was not written"
+        self.assertTrue(given and all(line.endswith(unwritten) for line in given),
+                        "the run does not say, in each gate's line, that its page was not written")
+        given = [line.removesuffix(unwritten) for line in given]
+        row = next(number for number, line in enumerate(page.splitlines(), start=1)
+                   if line.startswith("| `good`"))
+        self.assertTrue(any(line.startswith(f"gates: FAIL {gate} results/fault_matrix.md:{row}: ")
+                            for line in given),
+                        f"the run does not give the {gate} gate's refusal of the page's line {row}")
+        self.assertTrue(report.read_text(encoding="utf-8") == "an earlier page\n",
+                        "a page a gate refuses was written over the earlier one")
+        code, said = self.gates_over(page, [gate], env)
+        self.assertTrue(code == 1 and said == [line for line in given
+                                               if line.startswith(f"gates: FAIL {gate} ")],
+                        f"scripts/gates.py does not refuse the page by the {gate} gate as the run "
+                        "said it would")
+        with mock.patch.dict(os.environ, env or {}):
+            code, _ = self.composed_run("--only", "good", report=False)
+        self.assertTrue(code == 3, f"the by-id run without --out exited {code}, not 3, on a page "
+                                   f"the {gate} gate refuses")
+
+    def test_a_page_with_a_home_path_fails_the_run_by_its_gate_and_is_not_written(self):
+        """A match holding a home path no folder of this run's is: the home-path gate refuses
+        the page, and the run fails and writes nothing."""
+        self.assert_run_refused_by_gate(f"CHECK FAILED in {path_of('home', 'zq-someone', 'x')}",
+                                        "home-path")
+
+    def test_a_page_with_a_private_address_fails_the_run_by_its_gate(self):
+        self.assert_run_refused_by_gate(f"CHECK FAILED at {'.'.join(['192', '168', '0', '7'])}",
+                                        "private-address")
+
+    def test_a_page_with_a_private_name_fails_the_run_by_its_gate(self):
+        self.assert_run_refused_by_gate("CHECK FAILED on zqprivatename", "private-name",
+                                        {fm.gates.PRIVATE_NAMES_ENV: "zqprivatename"})
+
+    def test_a_debian_page_without_a_run_start_is_refused_by_the_linux_sampler_rule(self):
+        """No run's cell can give the page a header section; a page edited to have one that
+        names the debian host is refused by the linux-sampler-rule gate, as gates.py refuses it."""
+        page = self.composed_page() + "\n## Header\n\n- host: debian\n"
+        refused = fm.gate_refusals(page)
+        self.assertTrue(any(line.startswith("gates: FAIL linux-sampler-rule results/fault_matrix"
+                                            ".md:1: run-start-unknown: ") for line in refused),
+                        "a debian page with no run start passes the linux-sampler-rule gate")
+        code, said = self.gates_over(page, ["linux-sampler-rule"])
+        self.assertTrue(code == 1 and said == refused,
+                        "scripts/gates.py does not refuse the page as gate_refusals() does")
+
+    def test_a_clean_page_passes_every_gate_that_reads_it(self):
+        page = self.composed_page()
+        self.assertEqual(fm.gate_refusals(page), [], "a gate refuses a clean page")
+        self.assertEqual(self.gates_over(page, self.gates_reading_the_page()), (0, []),
+                         "scripts/gates.py refuses a clean page")
+
+    def test_the_page_is_held_to_every_gate_that_reads_the_file(self):
+        """gate_refusals() runs over a page every gate whose file set in this tree holds
+        results/fault_matrix.md and no other, and its docstring names them."""
+        reading = self.gates_reading_the_page()
+        self.assertTrue(reading, "no gate reads results/fault_matrix.md")
+        page = self.composed_page()
+        with mock.patch.object(fm.gates, "run_gate", wraps=fm.gates.run_gate) as spy:
+            fm.gate_refusals(page)
+        self.assertEqual([call.args[0].name for call in spy.call_args_list], reading,
+                         "the page is not held to every gate that reads the file, and no other")
+        doc = " ".join(fm.gate_refusals.__doc__.split())
+        named = re.search(r"those gates are (.*?)\. ", doc)
+        self.assertEqual(re.split(r", | and ", named[1]) if named else [], reading,
+                         "gate_refusals() does not name the gates it holds the page to")
+
+    def test_a_gate_that_raises_refuses_the_page(self):
+        page = self.composed_page()
+        with mock.patch.object(fm.gates, "run_gate", side_effect=RuntimeError("a test")):
+            refused = fm.gate_refusals(page)
+        self.assertEqual(refused, [f"gates: FAIL {name}: raised RuntimeError: a test"
+                                   for name in self.gates_reading_the_page()],
+                         "a gate that raises does not refuse the page")
 
 
 # Each libFuzzer search among the faults, by target: the fewest executions it may run, and the
@@ -826,6 +1168,13 @@ class CommittedFaults(unittest.TestCase):
         self.assertGreater(len(faults), 0)
         for fault in faults:
             self.assertIsNone(fm.find_stale(fault, fm.REPO_ROOT), fault.id)
+
+    def test_no_cell_a_fault_file_gives_holds_a_tag(self):
+        # What it breaks and Check that must catch it are not code-formatted on the page, where
+        # a renderer would drop a <tmp> or any other text between angle brackets as a tag.
+        for fault in fm.load_faults(fm.REPO_ROOT / "scripts" / "faults"):
+            for text in (fault.breaks, fault.check):
+                self.assertNotRegex(text, r"<[^>\s]*>", fault.id)
 
     def test_the_matrix_area_copies_every_file_a_fault_injects_into(self):
         # The test above runs again in the matrix area's copy, as that area's control, and a
