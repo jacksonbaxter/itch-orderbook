@@ -1605,6 +1605,33 @@
         "signature": "^FAIL: test_starts_are_read_in_the_order_made_whatever_their_process_ids \\(.*\\) \\(shell='[^']*'\\)$(?:(?!^FAIL: )[\\s\\S])*?: the\\ starts\\ were\\ not\\ read\\ in\\ the\\ order\\ they\\ were\\ made$",
         "exit": 1
       }
+    },
+    {
+      "id": "tooling-commit-ids-tracked-uncleared",
+      "breaks": "commit_ids.py's tracked lists the tracked files with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_commit_ids_tracked",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "import re\nimport sys\n",
+          "new": "import re\nimport subprocess\nimport sys\n"
+        },
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "    listed = git_env.run([\"git\", \"-C\", str(root), \"ls-files\", \"-z\"],\n",
+          "new": "    listed = subprocess.run([\"git\", \"-C\", str(root), \"ls-files\", \"-z\"],\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_commit_ids_tracked"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_commit_ids_tracked \\(",
+        "exit": 1
+      }
     }
   ]
 }

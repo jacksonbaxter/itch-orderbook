@@ -550,6 +550,204 @@
         "signature": "^FAIL: test_without_the_whole_history_a_word_matching_two_rows_fails ",
         "exit": 1
       }
+    },
+    {
+      "id": "commitids-record-value-not-an-id-taken",
+      "breaks": "check_commit_ids.py takes any value in an id field of scripts/final_review.json, so a value that is not one id, an id with a digit too many, a letter or _ after it, or capitals, fails nothing there",
+      "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if not (isinstance(value, str) and commit_ids.CITED.match(value)):\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_value_that_is_not_an_id_fails_where_an_id_stands ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-field-value-not-an-id-taken",
+      "breaks": "check_commit_ids.py takes any value of a `- commit:` line of a results file or fixture, so an id with a digit too many, a letter or _ after it, or capitals fails nothing there",
+      "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                    if not (match[1].startswith(\" \") and commit_ids.id_value(match[1][1:])):\n",
+          "new": "                    if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_value_that_is_not_an_id_fails_where_an_id_stands ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-json-value-not-an-id-taken",
+      "breaks": "check_commit_ids.py takes any value of a \"commit\" member of docs/numbers.json or a JSON fixture, so an id with a digit too many, a letter or _ after it, or capitals, or a value that is not a string, fails nothing there",
+      "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                if not commit_ids.id_value(value):\n",
+          "new": "                if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_value_that_is_not_an_id_fails_where_an_id_stands ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-column-value-not-an-id-taken",
+      "breaks": "check_commit_ids.py takes any cell of a Commit column, so an id with a digit too many, a letter or _ after it, or capitals fails nothing there",
+      "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                if cell not in (\"\", \"unknown\", \"`unknown`\") and not commit_ids.id_value(cell):\n",
+          "new": "                if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_value_that_is_not_an_id_fails_where_an_id_stands ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-literal-value-not-an-id-taken",
+      "breaks": "check_commit_ids.py takes any value a literal's pattern captures, so an id in quotes with a digit too many, a letter or _ after it, or capitals fails nothing there",
+      "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                     for number, value in matches if not LITERAL_VALUE.match(value)]\n",
+          "new": "                     for number, value in matches if False]\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_value_that_is_not_an_id_fails_where_an_id_stands ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-value-of-41-digits-taken",
+      "breaks": "commit_ids.py's ID_VALUE takes an id of up to 41 hex digits, outside backticks, as the value where an id stands, so a results file's, a \"commit\" member's or a cell's id with one digit too many fails nothing there",
+      "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "ID_VALUE = re.compile(r\"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*)\"\n",
+          "new": "ID_VALUE = re.compile(r\"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,41}(?:, [0-9a-f]{7,40})*)\"\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_value_that_is_not_an_id_fails_where_an_id_stands ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-value-in-capitals-taken",
+      "breaks": "commit_ids.py reads the value where an id stands without regard to case, so a results file's, a \"commit\" member's or a cell's id in capitals fails nothing there",
+      "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "    return isinstance(value, str) and ID_VALUE.match(value) is not None\n",
+          "new": "    return isinstance(value, str) and re.match(ID_VALUE.pattern, value, re.IGNORECASE) is not None\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_value_that_is_not_an_id_fails_where_an_id_stands ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-json-unparsed-taken",
+      "breaks": "check_commit_ids.py passes over docs/numbers.json or a JSON fixture that does not parse, holding nothing in it and saying nothing",
+      "check": "test_commit_ids.py Check.test_a_json_file_that_does_not_parse_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                malformed.append((\"json\", relative, f\"does not parse: {error}\"))\n",
+          "new": "                pass\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_json_file_that_does_not_parse_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_json_file_that_does_not_parse_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-untracked-citation-taken",
+      "breaks": "check_commit_ids.py counts a row as cited by any file of the work tree, an untracked one included, where the tree has a .git",
+      "check": "test_commit_ids.py Check.test_a_row_cited_only_by_an_untracked_file_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if listed is None or relative in listed:\n",
+          "new": "        if True:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_row_cited_only_by_an_untracked_file_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_row_cited_only_by_an_untracked_file_fails ",
+        "exit": 1
+      }
     }
   ]
 }

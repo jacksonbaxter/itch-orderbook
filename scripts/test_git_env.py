@@ -234,6 +234,8 @@ PYTHON_SITES = {
     ("scripts/commit_ids.py", "history"): (
         "commit_ids_history",
         ["-C {target} rev-parse --is-shallow-repository", "-C {target} log --format=%H %T HEAD"]),
+    ("scripts/commit_ids.py", "tracked"): (
+        "commit_ids_tracked", ["-C {target} ls-files -z"]),
     ("scripts/demo.py", "git_commit"): (
         "demo_git_commit",
         ["-C {target} rev-parse --short=12 HEAD",
@@ -2178,6 +2180,9 @@ SNIPPETS = {
         "import commit_ids\nstate, commits = commit_ids.history(root)\n"
         "result([state, sorted(commits)])\n",
         lambda t: ["full", [t.head]], []),
+    "commit_ids_tracked": (
+        "import commit_ids\nresult('scripts/commit_ids.py' in commit_ids.tracked(root))\n",
+        lambda t: True, []),
     "demo_git_commit": (
         "import demo\nresult(demo.git_commit(root))\n", lambda t: f"{t.short12} (clean)", []),
     "wasm_bench_the_engine": (

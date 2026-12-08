@@ -72,6 +72,10 @@ SUMMED = ("oracle_sessions.md",)
 BLOCK = re.compile(r"^## (P-\d{4}): .*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 FIELD = re.compile(r"^- (prediction|run_id): (.*)$", re.MULTILINE)
 MEASURED = re.compile(r"^- [Cc]ommit: ([0-9a-f]{7,40})\b", re.MULTILINE)
+# Every `- commit:` line, whatever it holds: its value must be commit_ids.ID_VALUE, so that a value
+# MEASURED cannot read (a digit too many, a letter after the id, capitals) is refused, and never
+# taken for a file that names no measured commit.
+COMMIT_LINE = re.compile(r"^- [Cc]ommits?:(.*)$", re.MULTILINE)
 # A run's start, as its id carries it: P-0015-20261105T023320Z, maybe with what a row is of.
 RUN_START = re.compile(r"P-\d+-(\d{8}T\d{6}Z)(?![0-9])")
 
@@ -278,6 +282,12 @@ def check_result(root, path, known, log_text, use_git, measured_commits=None):
     """log_text is None for a result summed from others, which names no run."""
     relative = path.relative_to(root).as_posix()
     text = path.read_text(encoding="utf-8")
+    for raw in COMMIT_LINE.findall(text):
+        if not (raw.startswith(" ") and commit_ids.id_value(raw[1:])):
+            yield ("measured-commit-malformed", relative,
+                   f"{raw.strip()!r} is not a commit id of 7 to 40 lowercase hex digits, with "
+                   "nothing after it but a parenthesis or \", \" and prose")
+            return
     fields = dict(FIELD.findall(text))
     identifier = fields.get("prediction")
     if not identifier:

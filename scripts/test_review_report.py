@@ -155,6 +155,14 @@ class ReviewReport(unittest.TestCase):
         del self.data["findings"][-1]
         self.refused("count")
 
+    def test_a_reviewer_commit_that_is_not_an_id_is_refused(self):
+        # A digit too many, a letter or _ after the id, or capitals: refused, and named.
+        for value in ("1234567" + "0" * 34, "1234567_wrong", "ABCDEF1", 1234567):
+            with self.subTest(value=value):
+                self.data["reviewers"][0]["commits"] = [value]
+                self.assertIn(f"r1: {value!r} in its commits is not a commit id",
+                              self.refused("data"))
+
     def test_an_unknown_outcome_is_refused(self):
         self.data["findings"][1]["outcome"] = "deferred"
         self.assertIn("r1-2: 'deferred'", self.refused("outcome"))

@@ -734,6 +734,19 @@ class MeasuredThroughTheMap(unittest.TestCase):
         self.assertIn(f"FAIL measured-commit-unknown results/bench_fixture.md: {old} is not in the "
                       "history and matches no row", output)
 
+    def test_a_commit_line_that_is_not_an_id_is_refused(self):
+        # A digit too many, a letter or _ after the id, or capitals: refused and named, never
+        # taken for a file that names no measured commit.
+        old = test_commit_ids.earlier(self.measured)
+        rows = [(old[:12], self.measured, self.scratch.tree(self.root, self.measured))]
+        for value in (old + "0", old[:12] + "_wrong", old[:12].upper()):
+            with self.subTest(value=value):
+                self.result(value, rows)
+                code, output = check(self.root)
+                self.assertEqual(code, 1, output)
+                self.assertIn(f"FAIL measured-commit-malformed results/bench_fixture.md: "
+                              f"'{value} (clean)' is not a commit id", output)
+
     def test_without_its_row_an_id_of_the_earlier_history_is_unknown(self):
         old = test_commit_ids.earlier(self.measured)[:12]
         self.result(old)

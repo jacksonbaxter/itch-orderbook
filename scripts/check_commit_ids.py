@@ -29,6 +29,18 @@ that history and has the row's tree, and not both):
   test_demo.py. Each must still be found, or its entry is stale.
 - file name: a path of the tree with such a word in it (none today).
 
+In each of these positions the whole value must be an id, and anything else fails, naming the
+value (malformed): a record field holds exactly one id of 7 to 40 lowercase hex digits; a
+field, a "commit" member or a column's cell holds commit_ids.ID_VALUE, one id or ids separated by
+", ", or one id in backticks, then nothing, a parenthesis that ends the value, or ", " and prose;
+a literal holds one id, or ids each in quotes inside parentheses and commas. So an id with a digit
+too many, a letter or _ after it, or capitals fails where it stands, and the count of ids held
+cannot fall in silence. A file or record without the field has no position there: the field is
+the line `- commit:` (or `- Commit:`, `- Commits:`), the member "commit" or the column's heading,
+and where it is absent nothing is held. In a Commit column, an empty cell (a totals row) and
+`unknown` (a run that never recorded its commit) are the two values that are not ids. A JSON
+file of these positions that does not parse fails (json).
+
 EXCEPTIONS lists the stand-ins that fixtures write where a record has its commit, which no
 history holds; each holds only in its own folder, and each must still be used.
 
@@ -40,7 +52,9 @@ history"), from a hash or from a
 number, by a clone of this history alone. There the check holds the rows instead:
 
 - each row's cited id stands as a whole word in a file of the tree other than the map, so that
-  the list cannot grow by itself (row-uncited);
+  the list cannot grow by itself (row-uncited); where the tree has a .git, only the files git
+  tracks count (`git ls-files`, read as the work tree holds them), so an untracked file cites
+  nothing; without one, every file of the walk counts;
 - no row's cited id is the start of another's, so that no row's own form matches two rows
   (two-rows); a shorter word that is the start of two rows' cited ids fails where an id stands
   (unresolved), with the whole history or without it;
@@ -81,7 +95,7 @@ import gates  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORD = re.compile(r"(?<![0-9A-Za-z_])[0-9a-f]{7,40}(?![0-9A-Za-z_])")
-FIELD = re.compile(r"^- [Cc]ommits?: (.*)$")
+FIELD = re.compile(r"^- [Cc]ommits?:(.*)$")
 COLUMN_HEADS = ("Commit", "Commits", "Commits read")
 # (file, pattern, what it is): each match's first group holds ids a script, test or fault uses.
 LITERALS = (
@@ -96,6 +110,8 @@ LITERALS = (
     ("scripts/test_demo.py", r"\[\"commit\"\], \"([0-9a-f]{7,40}) ",
      "the commit the test expects docs/numbers.json to carry"),
 )
+# A literal's whole value: one id, or ids each in quotes, within parentheses and commas.
+LITERAL_VALUE = re.compile(r'(?:[0-9a-f]{7,40}|[(), ]*(?:"[0-9a-f]{7,40}"[(), ]*)+)\Z')
 # Stand-ins a fixture writes where a record has its commit, by the folder each may stand in.
 EXCEPTIONS = {
     "abcdef012345": ("tests/fixtures/", "a bench fixture's stand-in commit, which no history holds"),
@@ -118,31 +134,47 @@ def words(text):
     return WORD.findall(text)
 
 
-def record_positions(root):
-    """(where, word) of the id fields of scripts/final_review.json."""
+ABSENT = object()
+
+
+def record_positions(root, malformed):
+    """(where, word) of the id fields of scripts/final_review.json; each field present whose
+    value is not one id goes to malformed as (where, value). A field the record does not have
+    is no position."""
     path = root / "scripts" / "final_review.json"
     if not path.is_file():
         return
-    data = json.loads(path.read_text(encoding="utf-8"))
-    values = [("checked_at", data.get("checked_at", ""))]
-    values += [("rechecked[].at", item.get("at", "")) for item in data.get("rechecked", [])]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        malformed.append(("json", "scripts/final_review.json", f"does not parse: {error}"))
+        return
+    values = [("checked_at", data.get("checked_at", ABSENT))]
+    values += [("rechecked[].at", item.get("at", ABSENT)) for item in data.get("rechecked", [])]
     values += [("reviewers[].commits", value) for item in data.get("reviewers", [])
                for value in item.get("commits", [])]
     values += [("findings[].commits", value) for item in data.get("findings", [])
                for value in item.get("commits", [])]
     for gate in data.get("gates", []):
-        values.append(("gates[].at", gate.get("at", "")))
+        values.append(("gates[].at", gate.get("at", ABSENT)))
         values += [("gates[].findings[].commits", value) for item in gate.get("findings", [])
                    for value in item.get("commits", [])]
     for field, value in values:
+        where = f"scripts/final_review.json {field}"
+        if value is ABSENT:
+            continue
+        if not (isinstance(value, str) and commit_ids.CITED.match(value)):
+            malformed.append(("malformed", where, f"{value!r} is not one id of 7 to 40 lowercase "
+                              "hex digits"))
         for word in words(str(value)):
-            yield f"scripts/final_review.json {field}", word
+            yield where, word
 
 
 def json_commits(value):
+    """Every "commit" member's value, whatever it holds."""
     if isinstance(value, dict):
         for key, inner in value.items():
-            if key == "commit" and isinstance(inner, str):
+            if key == "commit":
                 yield inner
             else:
                 yield from json_commits(inner)
@@ -164,15 +196,23 @@ def column_cells(text):
         if not columns and re.match(r"^\|(?:\s*:?-+:?\s*\|)+\s*$", following):
             columns = [index for index, cell in enumerate(cells) if cell in COLUMN_HEADS]
             continue
+        if re.match(r"^\|(?:\s*:?-+:?\s*\|)+\s*$", line):
+            continue
         for index in columns:
             if index < len(cells):
                 yield number, cells[index]
 
 
-def positions(root, files):
+def not_an_id(where, value):
+    return ("malformed", where, f"{value!r} is not an id of 7 to 40 lowercase hex digits, or ids "
+            "separated by \", \", with nothing after them but a parenthesis or \", \" and prose")
+
+
+def positions(root, files, malformed):
     """(where, word, strict place) of every word the check holds strictly. A strict place is one
-    a resolver reads too, where no exception may stand."""
-    found = [(where, word, True) for where, word in record_positions(root)]
+    a resolver reads too, where no exception may stand. A value of a position that is not an id
+    (commit_ids.ID_VALUE), and a JSON file that does not parse, go to malformed."""
+    found = [(where, word, True) for where, word in record_positions(root, malformed)]
     for relative, text in files.items():
         results = relative.startswith("results/") and relative.endswith(".md")
         fixture = relative.startswith("tests/fixtures/")
@@ -180,17 +220,24 @@ def positions(root, files):
             for number, line in enumerate(text.split("\n"), 1):
                 match = FIELD.match(line)
                 if match:
+                    if not (match[1].startswith(" ") and commit_ids.id_value(match[1][1:])):
+                        malformed.append(not_an_id(f"{relative}:{number}", match[1].strip()))
                     found += [(f"{relative}:{number}", word, results) for word in words(match[1])]
         if relative == "docs/numbers.json" or (fixture and relative.endswith(".json")):
             try:
                 document = json.loads(text)
-            except ValueError:
+            except ValueError as error:
+                malformed.append(("json", relative, f"does not parse: {error}"))
                 document = None
             for value in json_commits(document):
-                found += [(f"{relative} \"commit\"", word, False) for word in words(value)]
+                if not commit_ids.id_value(value):
+                    malformed.append(not_an_id(f"{relative} \"commit\"", value))
+                found += [(f"{relative} \"commit\"", word, False) for word in words(str(value))]
         if relative == "RESULTS.md" or results:
-            found += [(f"{relative}:{number}", word, False)
-                      for number, cell in column_cells(text) for word in words(cell)]
+            for number, cell in column_cells(text):
+                if cell not in ("", "unknown", "`unknown`") and not commit_ids.id_value(cell):
+                    malformed.append(not_an_id(f"{relative}:{number}", cell))
+                found += [(f"{relative}:{number}", word, False) for word in words(cell)]
         found += [(f"file name {relative}", word, False) for word in words(relative)]
     return found
 
@@ -203,6 +250,9 @@ def literal_positions(files):
         matches = [(text.count("\n", 0, m.start()) + 1, m[1])
                    for m in re.finditer(pattern, text, re.MULTILINE)]
         ids = [(f"{relative}:{number}", word) for number, value in matches for word in words(value)]
+        problems += [("malformed", f"{relative}:{number}", f"{value!r} is not one id, or ids each "
+                      "in quotes within parentheses and commas")
+                     for number, value in matches if not LITERAL_VALUE.match(value)]
         if not ids:
             problems.append(("literal", relative, f"{what} ({pattern}) is no longer found: change "
                              "LITERALS with it"))
@@ -233,13 +283,19 @@ def check(root):
                 problems.append(("two-rows", f"{commit_ids.MAP}:{row.line}",
                                  f"{row.cited_id} is the start of {other.cited_id} too, so the word "
                                  f"{row.cited_id} matches two rows"))
+    try:
+        listed = commit_ids.tracked(root)
+    except commit_ids.Unresolved as error:
+        return [("history", str(root), str(error))], "", None
     cited = set()
-    for text in files.values():
-        cited.update(words(text))
+    for relative, text in files.items():
+        if listed is None or relative in listed:
+            cited.update(words(text))
     for row in rows:
         where = f"{commit_ids.MAP}:{row.line}"
         if row.cited_id not in cited:
-            problems.append(("row-uncited", where, f"{row.cited_id} stands in no file of the tree"))
+            problems.append(("row-uncited", where, f"{row.cited_id} stands in no "
+                             f"{'file' if listed is None else 'tracked file'} of the tree"))
         if not whole:
             continue
         if resolver.in_history(row.cited_id):
@@ -253,7 +309,9 @@ def check(root):
 
     held, stale = literal_positions(files)
     problems += stale
-    every = positions(root, files) + [(where, word, True) for where, word in held]
+    malformed = []
+    every = positions(root, files, malformed) + [(where, word, True) for where, word in held]
+    problems += malformed
     used, in_history, through = set(), 0, 0
     for where, word, strict in every:
         excepted = EXCEPTIONS.get(word)

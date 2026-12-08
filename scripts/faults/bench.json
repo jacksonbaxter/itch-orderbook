@@ -6935,6 +6935,28 @@
         "signature": "^FAIL: test_ids_of_the_earlier_history_are_read_through_the_map ",
         "exit": 1
       }
+    },
+    {
+      "id": "bench-measured-commit-malformed-taken",
+      "breaks": "check_predictions.py takes any value of a `- commit:` line, so a value MEASURED cannot read, an id with a digit too many, a letter or _ after it, or capitals, is taken for a file that names no measured commit",
+      "check": "test_check_predictions.py MeasuredThroughTheMap.test_a_commit_line_that_is_not_an_id_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/check_predictions.py",
+          "old": "        if not (raw.startswith(\" \") and commit_ids.id_value(raw[1:])):\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "MeasuredThroughTheMap.test_a_commit_line_that_is_not_an_id_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_commit_line_that_is_not_an_id_is_refused ",
+        "exit": 1
+      }
     }
   ]
 }

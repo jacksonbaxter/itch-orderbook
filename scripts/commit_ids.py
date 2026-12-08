@@ -24,7 +24,7 @@ two rows, does not resolve, so that the two can never disagree in silence.
 
 read_map() gives the rows, and () where the file is absent, as in a scratch repository of a
 test: an old id then resolves nowhere. A malformed map raises MapError, so that no resolver
-reads part of it. history() gives where the tree stands (NO_GIT, SHALLOW or FULL) and the
+reads part of it. tracked() gives the paths git tracks, None without .git. history() gives where the tree stands (NO_GIT, SHALLOW or FULL) and the
 commits of HEAD's history with their trees. Each git is started through scripts/git_env.py.
 scripts/check_commit_ids.py holds the map to the tree; scripts/review_report.py,
 scripts/check_predictions.py and scripts/test_check_predictions.py resolve through Resolver.
@@ -45,6 +45,17 @@ MAP = Path("scripts") / "commit_ids.csv"
 HEADER = "cited_id,commit,tree"
 CITED = re.compile(r"[0-9a-f]{7,40}\Z")
 FULL = re.compile(r"[0-9a-f]{40}\Z")
+# The whole value of a field or cell where an id stands (a results file's `- commit:` line, a
+# "commit" member, a Commit column's cell): one id, or ids separated by ", ", or one id in
+# backticks; then nothing, or a parenthesis that ends the value, as in "(clean)", or ", " and a
+# word of prose. An id with a digit too many, a letter after it or capitals is no such value.
+ID_VALUE = re.compile(r"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*)"
+                      r"(?: \([^\n]*\)|, [a-z]*[g-z][^\n]*)?\Z")
+
+
+def id_value(value):
+    """Whether value is the whole value of a place where an id stands (ID_VALUE)."""
+    return isinstance(value, str) and ID_VALUE.match(value) is not None
 # Where the tree stands: not a git work tree (a copy without .git), a shallow clone, or a clone
 # that holds the whole history of HEAD.
 NO_GIT, SHALLOW, FULL_HISTORY = "no .git", "shallow", "full"
@@ -122,6 +133,20 @@ def history(root):
                          f"{listed.stderr.strip()}")
     commits = dict(line.split(" ") for line in listed.stdout.splitlines())
     return state, commits
+
+
+def tracked(root):
+    """The paths git tracks at root (`git ls-files`), relative and with /, or None where root has
+    no .git. A git that fails raises Unresolved."""
+    root = Path(root)
+    if not (root / ".git").exists():
+        return None
+    listed = git_env.run(["git", "-C", str(root), "ls-files", "-z"],
+                         capture_output=True, text=True, check=False)
+    if listed.returncode != 0:
+        raise Unresolved(f"git could not list the tracked files of {root}: "
+                         f"{listed.stderr.strip()}")
+    return {name for name in listed.stdout.split("\0") if name}
 
 
 def matching_rows(rows, word):

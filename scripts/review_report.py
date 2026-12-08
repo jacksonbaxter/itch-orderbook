@@ -323,6 +323,10 @@ def validate(data):
         rid = need(reviewer, "id", str, "a reviewer")
         for key, kind in (("read", str), ("commits", list), ("last_words", str), ("branch", str)):
             need(reviewer, key, kind, rid)
+        for commit in reviewer["commits"]:
+            if not (isinstance(commit, str) and commit_ids.CITED.match(commit)):
+                raise Refused("data", rid, f"{commit!r} in its commits is not a commit id of 7 to "
+                              "40 lowercase hex digits")
         if rid in known:
             raise Refused("id", rid, "a reviewer given twice")
         known[rid] = reviewer_stated(reviewer)

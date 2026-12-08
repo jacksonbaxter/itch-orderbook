@@ -921,6 +921,28 @@
         "signature": "^FAIL: test_an_id_that_resolves_nowhere_is_refused ",
         "exit": 1
       }
+    },
+    {
+      "id": "review-reviewer-commit-not-an-id-taken",
+      "breaks": "review_report.py takes any value in a reviewer's commits, so one that is not a commit id of 7 to 40 lowercase hex digits is written and checked as if it were",
+      "check": "test_review_report.py ReviewReport.test_a_reviewer_commit_that_is_not_an_id_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/review_report.py",
+          "old": "            if not (isinstance(commit, str) and commit_ids.CITED.match(commit)):\n",
+          "new": "            if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_review_report.py",
+        "ReviewReport.test_a_reviewer_commit_that_is_not_an_id_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_reviewer_commit_that_is_not_an_id_is_refused ",
+        "exit": 1
+      }
     }
   ]
 }

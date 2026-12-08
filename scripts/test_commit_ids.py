@@ -356,6 +356,74 @@ class Check(unittest.TestCase):
         self.assertIn(f"FAIL unresolved scripts/final_review.json gates[].at: {longer} is not in the "
                       "history and matches no row", output)
 
+    def test_a_value_that_is_not_an_id_fails_where_an_id_stands(self):
+        # In each kind of position the whole value must be an id: a digit too many, a letter or _
+        # after the id, or capitals fail there, named, and are never just left unheld.
+        longer = self.old + earlier(self.second)[:29]
+        cases = (
+            ("scripts/final_review.json", f'"commits": ["{self.old}"]',
+             '"commits": ["{v}"]', r"scripts/final_review.json reviewers\[\]\.commits"),
+            ("scripts/final_review.json", f'"checked_at": "{self.second[:7]}"',
+             '"checked_at": "{v}"', "scripts/final_review.json checked_at"),
+            ("results/bench_x.md", f"- commit: {self.old} (clean)", "- commit: {v} (clean)",
+             "results/bench_x.md:3"),
+            ("tests/fixtures/x/good.md", f"- commit: {self.old} (clean)", "- commit: {v} (clean)",
+             "tests/fixtures/x/good.md:1"),
+            ("docs/numbers.json", f'"commit": "{self.old} (clean)"', '"commit": "{v} (clean)"',
+             'docs/numbers.json "commit"'),
+            ("RESULTS.md", f"`{self.old2}`", "`{v}`", "RESULTS.md:3"),
+            ("results/run_log.md", f"{self.second[:12]} (clean)", "{v} (clean)",
+             "results/run_log.md:3"),
+            (LITERAL, f'"{self.old[:7]}"', '"{v}"', f"{LITERAL}:1"))
+        for value in (longer, self.old + "_wrong", self.old.upper()):
+            for path, old, form, where in cases:
+                with self.subTest(path=path, value=value):
+                    self.assertIn(old, self.files[path])
+                    self.write({**self.files,
+                                path: self.files[path].replace(old, form.format(v=value), 1)})
+                    self.assertIn(value, self.fails("malformed", where=where))
+
+    def test_a_commit_member_that_is_not_a_string_fails(self):
+        self.write({**self.files, "docs/numbers.json": json.dumps({"mac": {"commit": 7}})})
+        self.fails("malformed", where='docs/numbers.json "commit"')
+
+    def test_a_json_file_that_does_not_parse_fails(self):
+        for path in ("docs/numbers.json", "tests/fixtures/x/numbers.json",
+                     "scripts/final_review.json"):
+            with self.subTest(path=path):
+                text = self.files.get(path, json.dumps({"commit": self.old}))
+                self.write({**self.files, path: text[:-1] + ",}"})
+                self.fails("json", where=path)
+                if path != "docs/numbers.json":
+                    (self.root / path).unlink(missing_ok=path.startswith("tests"))
+                    self.write()
+
+    def test_a_tree_without_the_field_holds_nothing_there_and_the_two_non_ids_pass(self):
+        # A results file with no `- commit:` line, a record without gates, a Commit cell that is
+        # empty (a totals row) or unknown (a run that never recorded its commit): no failure.
+        record = json.loads(self.files["scripts/final_review.json"])
+        del record["gates"]
+        files = {**self.files, "results/bench_x.md": "# A result\n\n- prediction: P-1\n",
+                 "scripts/final_review.json": json.dumps(record),
+                 "results/run_log.md": self.files["results/run_log.md"]
+                 + "| P-2 | P-2 | unknown | Linux | refused |\n| All | | | | |\n",
+                 "RESULTS.md": self.files["RESULTS.md"] + "| T-2 | `unknown` | f |\n"}
+        self.write(files)
+        code, output = run_check(self.root)
+        self.assertEqual(code, 0, output)
+
+    def test_a_row_cited_only_by_an_untracked_file_fails(self):
+        third = earlier(self.second)[20:32]
+        self.write(rows=self.rows + [(third, self.second, self.rows[1][2])])
+        (self.root / "notes.txt").write_text(f"An untracked note names {third}.\n",
+                                             encoding="utf-8")
+        output = self.fails("row-uncited", where=f"{commit_ids.MAP}:")
+        self.assertIn(f"{third} stands in no tracked file of the tree", output)
+        copied = self.scratch.root / "copy"
+        shutil.copytree(self.root, copied, ignore=shutil.ignore_patterns(".git"))
+        code, output = run_check(copied)
+        self.assertEqual(code, 0, output)
+
     def test_an_id_in_the_store_but_not_the_history_fails(self):
         stray = self.scratch.stray(self.root)
         self.write({**self.files, "results/bench_x.md": f"- commit: {stray[:12]} (clean)\n"})
