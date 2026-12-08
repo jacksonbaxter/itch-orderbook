@@ -73,15 +73,15 @@ BLOCK = re.compile(r"^## (P-\d{4}): .*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 FIELD = re.compile(r"^- (prediction|run_id): (.*)$", re.MULTILINE)
 MEASURED = re.compile(r"^- [Cc]ommit: ([0-9a-f]{7,40})\b", re.MULTILINE)
 # The field, a line that begins `- commit:`, `- Commit:` or `- Commits:`; any other line is prose.
-# A file this reads holds at most one: in a file of RESULT_PATTERNS, `- commit:` or `- Commit:`
-# and commit_ids.FIELD_VALUE, one id, which MEASURED reads and this orders, then nothing or a
+# A file this reads holds at most one: in a file of RESULT_PATTERNS, `- commit:` or `- Commit:` and
+# commit_ids.FIELD_VALUE, one id, which MEASURED reads and this orders, then nothing or a
 # parenthesis that holds no id; in a SUMMED file exactly one, `- Commits:` and
-# commit_ids.SUMMED_VALUE, each of whose ids SUMMED_COMMITS reads and this orders. Anything else
-# is refused, never taken for a file that names no measured commit, but for a carriage return at
-# the line's end: this reads the file with its line ends made \n, so it never sees one, and
-# scripts/check_commit_ids.py, which does, refuses it. A file of RESULT_PATTERNS
-# without the field is placed by its run_id alone; scripts/check_commit_ids.py fails it in the
-# tree, where every such file holds the field.
+# commit_ids.SUMMED_VALUE, each of whose ids SUMMED_COMMITS reads and this orders. Anything else is
+# refused, never taken for a file that names no measured commit, but for a carriage return on the
+# line, at its end or within it: this reads the file with each one made a line end, so it goes
+# unseen here, and scripts/check_commit_ids.py, which splits lines at \n alone, refuses it. A file
+# of RESULT_PATTERNS without the field is placed by its run_id alone; scripts/check_commit_ids.py
+# fails it in the tree, where every such file holds the field.
 COMMIT_LINE = re.compile(r"^- (?:commit|Commit|Commits):.*$", re.MULTILINE)
 SUMMED_COMMITS = re.compile(r"^- Commits: (.*)$", re.MULTILINE)
 # A run's start, as its id carries it: P-0015-20261105T023320Z, maybe with what a row is of.

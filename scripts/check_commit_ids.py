@@ -365,7 +365,7 @@ def listed_files(files):
 def positions(root, files, malformed):
     """(where, word, strict place) of every word the check holds strictly. A strict place is one
     a resolver reads too, where no exception may stand. A value of a position that is not an id
-    in its kind's form (commit_ids.id_value), and a JSON file that does not parse or holds a key
+    in its kind's form, and a JSON file that does not parse or holds a key
     twice in one object, go to malformed."""
     found = [(where, word, True) for where, word in record_positions(root, malformed)]
     for relative, text in files.items():
