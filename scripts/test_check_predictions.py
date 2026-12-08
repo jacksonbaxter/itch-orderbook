@@ -162,19 +162,20 @@ class History(unittest.TestCase):
 
     def test_the_oracle_sessions_naming_no_prediction(self):
         self.in_order()
-        (self.results / "oracle_sessions.md").write_text("# nothing\n", encoding="utf-8")
+        (self.results / "oracle_sessions.md").write_text("- Commits: none\n",
+                                                         encoding="utf-8")
         self.assert_fails("prediction-missing")
 
     def test_the_oracle_sessions_need_no_run_row(self):
         self.in_order()
-        (self.results / "oracle_sessions.md").write_text("- prediction: P-0001\n",
+        (self.results / "oracle_sessions.md").write_text("- Commits: none\n- prediction: P-0001\n",
                                                          encoding="utf-8")
         self.commit("oracle_sessions.md")
         code, output = check(self.root)
         self.assertEqual(code, 0, output)
 
     def test_the_oracle_sessions_before_their_prediction(self):
-        (self.results / "oracle_sessions.md").write_text("- prediction: P-0001\n",
+        (self.results / "oracle_sessions.md").write_text("- Commits: none\n- prediction: P-0001\n",
                                                          encoding="utf-8")
         self.commit("oracle_sessions.md")
         self.in_order()
@@ -200,6 +201,22 @@ class History(unittest.TestCase):
                     self.assert_fails(f"{code_word} results/oracle_sessions.md: "
                                       f"{prediction[:10]} is not in "
                                       f"the tree the run measured, {before[:12]}")
+
+    def test_the_oracle_sessions_hold_one_commits_line(self):
+        # The summed file's one field is `- Commits:`: none, a second, or a singular line in its
+        # place is refused, so that no id stands there unread or unordered.
+        self.in_order()
+        after = self.git("rev-parse", "HEAD").strip()[:12]
+        for text in ("- prediction: P-0001\n",
+                     f"- Commits: {after}\n- Commits: {after}\n- prediction: P-0001\n",
+                     f"- commit: {after}\n- prediction: P-0001\n"):
+            with self.subTest(text=text):
+                (self.results / "oracle_sessions.md").write_text(text, encoding="utf-8")
+                self.commit("oracle_sessions.md")
+                code, output = check(self.root)
+                self.assertEqual(code, 1, output)
+                self.assertRegex(output, r"FAIL measured-commit-(malformed|twice) "
+                                 r"results/oracle_sessions\.md: ")
 
     def test_a_result_naming_an_unknown_prediction(self):
         self.in_order()
@@ -769,16 +786,18 @@ class MeasuredThroughTheMap(unittest.TestCase):
                               f"'- commit: {value} (clean)' is not", output)
 
     def test_a_commit_line_in_a_form_measured_does_not_read_is_refused(self):
-        # One id is the field: a second id, backticks, `- Commits:` outside the summed file and
-        # any other spelling of the field's name are refused and named, so that no id stands
-        # in a results field unread or unordered.
+        # One id is the field, then nothing or a parenthesis of the tree's closed set: a second
+        # id, backticks, a parenthesis or prose with an id in it, and `- Commits:` outside the
+        # summed file are refused and named, so that no id stands in a results field unordered.
+        # Each case starts from the file as the test writes it.
         old = test_commit_ids.earlier(self.measured)[:12]
         rows = [(old, self.measured, self.scratch.tree(self.root, self.measured))]
-        self.result(old, rows)
-        for line in (f"- commit: `{old}`", f"- commit: {old}, {self.measured[:12]}",
-                     f"- Commits: {old}", f"- COMMIT: {old}", f"* commit: {old}",
-                     f"- commit id: {old}", f"- commit : {old}"):
+        other = self.measured[:12]
+        for line in (f"- commit: `{old}`", f"- commit: {old}, {other}",
+                     f"- commit: {old}, then {other}", f"- commit: {old} (then {other})",
+                     f"- Commits: {old}"):
             with self.subTest(line=line):
+                self.result(old, rows)
                 path = self.root / "results" / "bench_fixture.md"
                 path.write_text(path.read_text(encoding="utf-8").replace(
                     f"- commit: {old} (clean)", line), encoding="utf-8")
@@ -786,7 +805,27 @@ class MeasuredThroughTheMap(unittest.TestCase):
                 self.assertEqual(code, 1, output)
                 self.assertIn(f"FAIL measured-commit-malformed results/bench_fixture.md: "
                               f"{line!r} is not", output)
+
+    def test_a_second_commit_line_is_refused(self):
+        # Two field lines: MEASURED would read the first alone, so the file is refused, named.
+        # A line that only resembles the field, beside it, is prose, and the field is read.
+        old = test_commit_ids.earlier(self.measured)[:12]
+        rows = [(old, self.measured, self.scratch.tree(self.root, self.measured))]
+        path = self.root / "results" / "bench_fixture.md"
+        for extra, code_word in ((f"- commit: {self.measured[:12]}", "measured-commit-twice"),
+                                 (f"- Commit: {old}", "measured-commit-twice"),
+                                 (f"- commit_id: {self.measured[:12]}", None)):
+            with self.subTest(extra=extra):
                 self.result(old, rows)
+                path.write_text(path.read_text(encoding="utf-8") + extra + "\n",
+                                encoding="utf-8")
+                code, output = check(self.root)
+                if code_word is None:
+                    self.assertEqual(code, 0, output)
+                else:
+                    self.assertEqual(code, 1, output)
+                    self.assertIn(f"FAIL {code_word} results/bench_fixture.md: holds 2 field "
+                                  "lines", output)
 
     def test_without_its_row_an_id_of_the_earlier_history_is_unknown(self):
         old = test_commit_ids.earlier(self.measured)[:12]

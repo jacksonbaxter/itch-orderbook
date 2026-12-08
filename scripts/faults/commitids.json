@@ -575,13 +575,13 @@
     },
     {
       "id": "commitids-field-value-not-an-id-taken",
-      "breaks": "check_commit_ids.py takes any value of a `- commit:` line of a results file or fixture, so an id with a digit too many, a letter or _ after it, or capitals fails nothing there",
+      "breaks": "check_commit_ids.py takes any value of the field of a results file or fixture (`- commit:`, `- Commit:`, or `- Commits:` in the summed file), so an id with a digit too many, a letter or _ after it, or capitals fails nothing there",
       "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
-          "old": "                    if not (match[2].startswith(\" \") and commit_ids.id_value(match[2][1:], form)):\n",
-          "new": "                    if False:\n"
+          "old": "        if not (match[2].startswith(\" \") and commit_ids.id_value(match[2][1:], form)):\n",
+          "new": "        if False:\n"
         }
       ],
       "command": [
@@ -668,8 +668,8 @@
       "mutations": [
         {
           "file": "scripts/commit_ids.py",
-          "old": "FIELD_VALUE = re.compile(r\"[0-9a-f]{7,40}(?: \\([^\\n]*\\)|, [a-z]*[g-z][^\\n]*)?\\Z\")\n",
-          "new": "FIELD_VALUE = re.compile(r\"[0-9a-f]{7,41}(?: \\([^\\n]*\\)|, [a-z]*[g-z][^\\n]*)?\\Z\")\n"
+          "old": "FIELD_VALUE = re.compile(r\"[0-9a-f]{7,40}\" + NOTE + r\"\\Z\")\n",
+          "new": "FIELD_VALUE = re.compile(r\"[0-9a-f]{7,41}\" + NOTE + r\"\\Z\")\n"
         }
       ],
       "command": [
@@ -751,35 +751,13 @@
     },
     {
       "id": "commitids-field-wider-form-taken",
-      "breaks": "check_commit_ids.py holds a `- commit:` line to a results cell's form, so a field of ids separated by \", \" or of one id in backticks, of which check_predictions.py reads the first or none, passes",
+      "breaks": "check_commit_ids.py holds a `- commit:` line of a results file or fixture to a results cell's form, so a field of ids separated by \", \" or of one id in backticks passes it",
       "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
-          "old": "                                  else (commit_ids.FIELD_VALUE, FIELD_FORM))\n",
-          "new": "                                  else (commit_ids.CELL_VALUE, FIELD_FORM))\n"
-        }
-      ],
-      "command": [
-        "{python}",
-        "-B",
-        "{tree}/scripts/test_commit_ids.py",
-        "Check.test_a_form_wider_than_its_kind_reads_fails"
-      ],
-      "expect": {
-        "signature": "^FAIL: test_a_form_wider_than_its_kind_reads_fails ",
-        "exit": 1
-      }
-    },
-    {
-      "id": "commitids-near-miss-field-taken",
-      "breaks": "check_commit_ids.py passes a line that names a commit as the field does in another spelling (`- COMMIT:`, `* commit:`, `- commit id:`), and holds its id as no field",
-      "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
-      "mutations": [
-        {
-          "file": "scripts/check_commit_ids.py",
-          "old": "                if match is None and NEAR_FIELD.match(line):\n",
-          "new": "                if False:\n"
+          "old": "            form, name = commit_ids.FIELD_VALUE, FIELD_FORM\n",
+          "new": "            form, name = commit_ids.CELL_VALUE, FIELD_FORM\n"
         }
       ],
       "command": [
@@ -795,13 +773,13 @@
     },
     {
       "id": "commitids-commits-outside-summed-taken",
-      "breaks": "check_commit_ids.py takes `- Commits:` in any results file or fixture, not only in the summed results/oracle_sessions.md, the one file whose `- Commits:` check_predictions.py reads",
+      "breaks": "check_commit_ids.py takes `- Commits:` as the field of any results file or fixture, not only of the summed results/oracle_sessions.md",
       "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
-          "old": "                elif summed and relative not in SUMMED:\n",
-          "new": "                elif False:\n"
+          "old": "        if (match[1] == \"Commits\") != summed:\n",
+          "new": "        if match[1] != \"Commits\" and summed:\n"
         }
       ],
       "command": [
@@ -844,8 +822,8 @@
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
-          "old": "            form, name, others = ((commit_ids.PAGE_CELL_VALUE, PAGE_CELL_FORM, (\"`unknown`\",))\n",
-          "new": "            form, name, others = ((commit_ids.CELL_VALUE, PAGE_CELL_FORM, (\"`unknown`\",))\n"
+          "old": "            form, name, others = ((commit_ids.PAGE_CELL_VALUE, PAGE_CELL_FORM,\n",
+          "new": "            form, name, others = ((commit_ids.CELL_VALUE, PAGE_CELL_FORM,\n"
         }
       ],
       "command": [
@@ -862,7 +840,7 @@
     {
       "id": "commitids-unknown-and-empty-cells-refused",
       "breaks": "check_commit_ids.py refuses an empty Commit cell of results/*.md (a totals row) and unknown (a run that never recorded its commit), so the tree's own results/run_log.md and results/oracle_sessions.md fail",
-      "check": "test_commit_ids.py Check.test_a_tree_without_the_field_holds_nothing_there_and_the_two_non_ids_pass",
+      "check": "test_commit_ids.py Check.test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass",
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
@@ -874,10 +852,10 @@
         "{python}",
         "-B",
         "{tree}/scripts/test_commit_ids.py",
-        "Check.test_a_tree_without_the_field_holds_nothing_there_and_the_two_non_ids_pass"
+        "Check.test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass"
       ],
       "expect": {
-        "signature": "^FAIL: test_a_tree_without_the_field_holds_nothing_there_and_the_two_non_ids_pass ",
+        "signature": "^FAIL: test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass ",
         "exit": 1
       }
     },
@@ -900,6 +878,226 @@
       ],
       "expect": {
         "signature": "^FAIL: test_a_file_of_positions_that_cannot_be_read_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-parenthesis-outside-the-set-taken",
+      "breaks": "commit_ids.py's NOTE takes any parenthesis after an id, so a field, \"commit\" member or cell that holds a further id in a parenthesis passes",
+      "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "NOTE = r\"(?: \\((?:clean|exported by debian_sync\\.sh|with uncommitted changes)\\))?\"\n",
+          "new": "NOTE = r\"(?: \\([^\\n]*\\))?\"\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_form_wider_than_its_kind_reads_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_form_wider_than_its_kind_reads_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-field-missing-taken",
+      "breaks": "check_commit_ids.py passes a results file or fixture that NO_FIELD does not list and that holds no field line, so a field lost, or renamed into prose such as `- commit_id:` or `1. commit:`, takes its id out of the count in silence",
+      "check": "test_commit_ids.py Check.test_a_file_of_the_field_holds_exactly_one_field_line",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if not lines:\n            malformed.append((\"field\", relative, \"holds no",
+          "new": "        if False:\n            malformed.append((\"field\", relative, \"holds no"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_file_of_the_field_holds_exactly_one_field_line"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_file_of_the_field_holds_exactly_one_field_line ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-field-twice-taken",
+      "breaks": "check_commit_ids.py passes a results file or fixture that holds two or more field lines",
+      "check": "test_commit_ids.py Check.test_a_file_of_the_field_holds_exactly_one_field_line",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if len(lines) > 1:\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_file_of_the_field_holds_exactly_one_field_line"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_file_of_the_field_holds_exactly_one_field_line ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-no-field-entry-with-a-field-taken",
+      "breaks": "check_commit_ids.py passes a file NO_FIELD lists that holds a field line",
+      "check": "test_commit_ids.py Check.test_a_file_of_the_field_holds_exactly_one_field_line",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if lines:\n            malformed.append((\"field\", relative, f\"NO_FIELD lists it",
+          "new": "        if False:\n            malformed.append((\"field\", relative, f\"NO_FIELD lists it"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_file_of_the_field_holds_exactly_one_field_line"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_file_of_the_field_holds_exactly_one_field_line ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-no-field-entry-absent-taken",
+      "breaks": "check_commit_ids.py passes a NO_FIELD entry that is no file of the tree",
+      "check": "test_commit_ids.py Check.test_a_file_of_the_field_holds_exactly_one_field_line",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "    problems = [(\"field\", relative, \"NO_FIELD lists it, and it is no file of the tree\")\n                for relative in NO_FIELD if relative not in files]\n",
+          "new": "    problems = []\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_file_of_the_field_holds_exactly_one_field_line"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_file_of_the_field_holds_exactly_one_field_line ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-summed-singular-taken",
+      "breaks": "check_commit_ids.py takes a singular `- commit:` line as the field of the summed results/oracle_sessions.md, in place of its `- Commits:`",
+      "check": "test_commit_ids.py Check.test_the_summed_file_holds_one_commits_line",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if (match[1] == \"Commits\") != summed:\n",
+          "new": "        if match[1] == \"Commits\" and not summed:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_the_summed_file_holds_one_commits_line"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_summed_file_holds_one_commits_line ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-prose-outside-the-list-taken",
+      "breaks": "check_commit_ids.py takes \", \" and prose after the id in the field of any results file or fixture, not only in a file PROSE names",
+      "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            form, name = commit_ids.FIELD_VALUE, FIELD_FORM\n",
+          "new": "            form, name = re.compile(commit_ids.FIELD_VALUE.pattern + \"|\" + commit_ids.PROSE_VALUE.pattern), FIELD_FORM\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_form_wider_than_its_kind_reads_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_form_wider_than_its_kind_reads_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-prose-entry-read-taken",
+      "breaks": "check_commit_ids.py passes a PROSE entry that check_predictions.py reads",
+      "check": "test_commit_ids.py Check.test_prose_after_the_id_stands_only_in_a_file_prose_lists",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        elif predictions_read(relative):\n",
+          "new": "        elif False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_prose_after_the_id_stands_only_in_a_file_prose_lists"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_prose_after_the_id_stands_only_in_a_file_prose_lists ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-page-cell-none-refused",
+      "breaks": "check_commit_ids.py refuses `none` in a Commit cell of RESULTS.md, which scripts/results_table.py writes there when the summed file's `- Commits:` is none",
+      "check": "test_commit_ids.py Check.test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                                   (\"`unknown`\", \"`none`\"))\n",
+          "new": "                                   (\"`unknown`\",))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-prose-entry-absent-taken",
+      "breaks": "check_commit_ids.py passes a PROSE entry that is no file of the tree",
+      "check": "test_commit_ids.py Check.test_prose_after_the_id_stands_only_in_a_file_prose_lists",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if relative not in files:\n            problems.append((\"field\", relative, \"PROSE lists it, and it is no file",
+          "new": "        if False:\n            problems.append((\"field\", relative, \"PROSE lists it, and it is no file"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_prose_after_the_id_stands_only_in_a_file_prose_lists"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_prose_after_the_id_stands_only_in_a_file_prose_lists ",
         "exit": 1
       }
     }

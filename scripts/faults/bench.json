@@ -6938,7 +6938,7 @@
     },
     {
       "id": "bench-measured-commit-malformed-taken",
-      "breaks": "check_predictions.py takes any line that names a commit as a field does, so a value MEASURED cannot read, an id with a digit too many, a letter or _ after it, or capitals, is taken for a file that names no measured commit",
+      "breaks": "check_predictions.py takes the field line of a file it reads whatever its name or value, so a value MEASURED cannot read, an id with a digit too many, a letter or _ after it, or capitals, is taken for a file that names no measured commit",
       "check": "test_check_predictions.py MeasuredThroughTheMap.test_a_commit_line_that_is_not_an_id_is_refused",
       "mutations": [
         {
@@ -6965,8 +6965,8 @@
       "mutations": [
         {
           "file": "scripts/check_predictions.py",
-          "old": "            right = value.startswith(\" \") and commit_ids.id_value(value[1:])\n",
-          "new": "            right = value.startswith(\" \") and commit_ids.id_value(value[1:], commit_ids.CELL_VALUE)\n"
+          "old": "                     and commit_ids.id_value(value[1:]))\n",
+          "new": "                     and commit_ids.id_value(value[1:], commit_ids.CELL_VALUE))\n"
         }
       ],
       "command": [
@@ -6982,35 +6982,13 @@
     },
     {
       "id": "bench-commits-outside-summed-taken",
-      "breaks": "check_predictions.py takes `- Commits:` in a results file that is not summed, where nothing reads or orders it",
+      "breaks": "check_predictions.py takes `- Commits:` as the field of a results file that is not summed, where MEASURED does not read it",
       "check": "test_check_predictions.py MeasuredThroughTheMap.test_a_commit_line_in_a_form_measured_does_not_read_is_refused",
       "mutations": [
         {
           "file": "scripts/check_predictions.py",
-          "old": "            right = (summed and name == \"- Commits\" and value.startswith(\" \")\n",
-          "new": "            right = (name == \"- Commits\" and value.startswith(\" \")\n"
-        }
-      ],
-      "command": [
-        "{python}",
-        "-B",
-        "{tree}/scripts/test_check_predictions.py",
-        "MeasuredThroughTheMap.test_a_commit_line_in_a_form_measured_does_not_read_is_refused"
-      ],
-      "expect": {
-        "signature": "^FAIL: test_a_commit_line_in_a_form_measured_does_not_read_is_refused ",
-        "exit": 1
-      }
-    },
-    {
-      "id": "bench-near-miss-commit-line-unseen",
-      "breaks": "check_predictions.py sees only lines that begin `- commit:` or `- commits:`, in any case, so a line that names a commit in another spelling (`* commit:`, `- commit id:`, `- commit :`) is neither read nor refused",
-      "check": "test_check_predictions.py MeasuredThroughTheMap.test_a_commit_line_in_a_form_measured_does_not_read_is_refused",
-      "mutations": [
-        {
-          "file": "scripts/check_predictions.py",
-          "old": "COMMIT_LINE = re.compile(r\"^[ \\t]*[-*+][ \\t]*[^\\w\\n]*commits?\\b[^:\\n]{0,20}:.*$\",\n",
-          "new": "COMMIT_LINE = re.compile(r\"^- [Cc]ommits?:.*$\",\n"
+          "old": "            right = (name in (\"- commit\", \"- Commit\") and value.startswith(\" \")\n",
+          "new": "            right = (name in (\"- commit\", \"- Commit\", \"- Commits\") and value.startswith(\" \")\n"
         }
       ],
       "command": [
@@ -7043,6 +7021,72 @@
       ],
       "expect": {
         "signature": "^FAIL: test_each_commit_the_oracle_sessions_list_must_hold_the_prediction ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "bench-commit-line-twice-taken",
+      "breaks": "check_predictions.py takes a results file with two or more field lines, of which MEASURED reads the first alone",
+      "check": "test_check_predictions.py MeasuredThroughTheMap.test_a_second_commit_line_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/check_predictions.py",
+          "old": "    if len(lines) > 1:\n",
+          "new": "    if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "MeasuredThroughTheMap.test_a_second_commit_line_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_second_commit_line_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "bench-summed-commits-missing-taken",
+      "breaks": "check_predictions.py takes a summed file that holds no `- Commits:` line",
+      "check": "test_check_predictions.py History.test_the_oracle_sessions_hold_one_commits_line",
+      "mutations": [
+        {
+          "file": "scripts/check_predictions.py",
+          "old": "    if summed and not lines:\n",
+          "new": "    if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "History.test_the_oracle_sessions_hold_one_commits_line"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_oracle_sessions_hold_one_commits_line ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "bench-summed-singular-taken",
+      "breaks": "check_predictions.py takes a singular `- commit:` line as the field of a summed file, whose commits it reads from `- Commits:` alone",
+      "check": "test_check_predictions.py History.test_the_oracle_sessions_hold_one_commits_line",
+      "mutations": [
+        {
+          "file": "scripts/check_predictions.py",
+          "old": "            right = (name == \"- Commits\" and value.startswith(\" \")\n",
+          "new": "            right = (name in (\"- Commits\", \"- commit\") and value.startswith(\" \")\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "History.test_the_oracle_sessions_hold_one_commits_line"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_oracle_sessions_hold_one_commits_line ",
         "exit": 1
       }
     }

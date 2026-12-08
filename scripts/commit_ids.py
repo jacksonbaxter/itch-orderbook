@@ -46,22 +46,28 @@ MAP = Path("scripts") / "commit_ids.csv"
 HEADER = "cited_id,commit,tree"
 CITED = re.compile(r"[0-9a-f]{7,40}\Z")
 FULL = re.compile(r"[0-9a-f]{40}\Z")
-# The whole value of each kind of place where an id stands, in the forms the tree uses and its
-# reader reads, no wider. An id with a digit too many, a letter after it or capitals is none.
-# A results file's `- commit:` or `- Commit:` line: one id, which check_predictions.py's MEASURED
-# reads and orders, then nothing, a parenthesis that ends the value, as in "(clean)", or ", " and
-# prose whose first word is no id.
-FIELD_VALUE = re.compile(r"[0-9a-f]{7,40}(?: \([^\n]*\)|, [a-z]*[g-z][^\n]*)?\Z")
+# The whole value of each kind of place where an id stands, in the forms the tree uses, no wider.
+# An id with a digit too many, a letter after it or capitals is none. A parenthesis after an id
+# is one of the closed set the tree writes, which holds no further id.
+NOTE = r"(?: \((?:clean|exported by debian_sync\.sh|with uncommitted changes)\))?"
+# A `- commit:` or `- Commit:` line of a results file or a fixture: one id, then nothing or a
+# parenthesis of NOTE. Of these files, check_predictions.py reads and orders the measured commit
+# of those its RESULT_PATTERNS name; for the rest the id is held to resolve, and nothing orders it.
+FIELD_VALUE = re.compile(r"[0-9a-f]{7,40}" + NOTE + r"\Z")
+# The same line in a file check_commit_ids.PROSE names, which check_predictions.py does not read:
+# one id, then ", " and prose whose first word is no id. An id in the prose is held to resolve,
+# and nothing orders it.
+PROSE_VALUE = re.compile(r"[0-9a-f]{7,40}, [a-z]*[g-z][^\n]*\Z")
 # A summed results file's `- Commits:` line (check_predictions.SUMMED), as
 # scripts/oracle_sessions.py writes it: ids separated by ", ", or none; check_predictions.py
 # reads and orders each, and scripts/results_table.py copies them into RESULTS.md.
 SUMMED_VALUE = re.compile(r"(?:[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*|none)\Z")
-# A "commit" member of docs/numbers.json or a JSON fixture: one id, then nothing or a parenthesis.
-MEMBER_VALUE = re.compile(r"[0-9a-f]{7,40}(?: \([^\n]*\))?\Z")
+# A "commit" member of docs/numbers.json or a JSON fixture: one id, then nothing or a parenthesis
+# of NOTE.
+MEMBER_VALUE = re.compile(r"[0-9a-f]{7,40}" + NOTE + r"\Z")
 # A Commit column's cell in results/*.md: one id in backticks, or ids separated by ", ", then
-# nothing or a parenthesis.
-CELL_VALUE = re.compile(r"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*"
-                        r"(?: \([^\n]*\))?)\Z")
+# nothing or a parenthesis of NOTE.
+CELL_VALUE = re.compile(r"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*" + NOTE + r")\Z")
 # A Commit column's cell in RESULTS.md, as scripts/results_table.py writes it: ids in backticks.
 PAGE_CELL_VALUE = re.compile(r"`[0-9a-f]{7,40}`(?:, `[0-9a-f]{7,40}`)*\Z")
 

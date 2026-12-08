@@ -275,7 +275,8 @@ LITERAL = "scripts/test_literal.py"
 class Check(unittest.TestCase):
     """check_commit_ids.py on a scratch tree that holds an id in each kind of position, of the
     history and of the earlier history; its literal is a scratch file of its own, and it has no
-    stand-in, so LITERALS and EXCEPTIONS are the scratch tree's."""
+    stand-in, so LITERALS and EXCEPTIONS are the scratch tree's, and so are NO_FIELD (its run log)
+    and PROSE (none)."""
 
     def setUp(self):
         self.scratch = Scratch(self)
@@ -286,7 +287,9 @@ class Check(unittest.TestCase):
         self.old2 = earlier(self.second)[:7]
         for patch in (mock.patch.object(check_commit_ids, "LITERALS", (
                 (LITERAL, r'^STEPS = \((.*)\)$', "a scratch literal"),)),
-                mock.patch.object(check_commit_ids, "EXCEPTIONS", {})):
+                mock.patch.object(check_commit_ids, "EXCEPTIONS", {}),
+                mock.patch.object(check_commit_ids, "NO_FIELD", ("results/run_log.md",)),
+                mock.patch.object(check_commit_ids, "PROSE", ())):
             patch.start()
             self.addCleanup(patch.stop)
         self.files = {
@@ -384,18 +387,24 @@ class Check(unittest.TestCase):
                     self.assertIn(value, self.fails("malformed", where=where))
 
     def test_a_form_wider_than_its_kind_reads_fails(self):
-        # Each kind of position takes only the forms its reader reads: a field one id, a member
-        # one id, a cell of RESULTS.md ids in backticks. A second id, backticks where none are
-        # read, `- Commits:` outside the summed file, or a near-miss of the field's name fail.
+        # Each kind of position takes only the forms the tree uses: a field one id, a member one
+        # id, a cell of RESULTS.md ids in backticks, and after an id no parenthesis but those of
+        # the tree's closed set. A second id, backticks where none are written, prose or a
+        # parenthesis with an id in it, and `- Commits:` outside the summed file fail.
         old, two = self.old, f"{self.old}, {self.old2}"
         field = f"- commit: {old} (clean)"
         cases = (
             ("results/bench_x.md", field, f"- commit: `{old}`", "results/bench_x.md:3"),
             ("results/bench_x.md", field, f"- commit: {two}", "results/bench_x.md:3"),
             ("results/bench_x.md", field, f"- Commits: {old}", "results/bench_x.md:3"),
-            ("results/bench_x.md", field, f"- COMMIT: {old}", "results/bench_x.md:3"),
-            ("results/bench_x.md", field, f"* commit: {old}", "results/bench_x.md:3"),
-            ("results/bench_x.md", field, f"- commit id: {old}", "results/bench_x.md:3"),
+            ("results/bench_x.md", field, f"- commit: {old}, then {self.old2}",
+             "results/bench_x.md:3"),
+            ("results/bench_x.md", field, f"- commit: {old} (then {self.old2})",
+             "results/bench_x.md:3"),
+            ("docs/numbers.json", f'"commit": "{old} (clean)"', f'"commit": "{old} (or {self.old2})"',
+             'docs/numbers.json "commit"'),
+            ("results/run_log.md", f"{self.second[:12]} (clean)",
+             f"{self.second[:12]} (then {self.old2})", "results/run_log.md:3"),
             ("tests/fixtures/x/good.md", field, f"- commit: `{old}`",
              "tests/fixtures/x/good.md:1"),
             ("docs/numbers.json", f'"commit": "{old} (clean)"', f'"commit": "{two}"',
@@ -415,6 +424,76 @@ class Check(unittest.TestCase):
         code, output = run_check(self.root)
         self.assertEqual(code, 0, output)
 
+    def test_a_file_of_the_field_holds_exactly_one_field_line(self):
+        # Every results file and Markdown fixture holds one field line, or NO_FIELD lists it:
+        # none (the field lost, or renamed into prose), or two, fail, named, so the count of ids
+        # held cannot fall in silence; a NO_FIELD entry that gains a field or is no file fails.
+        field = f"- commit: {self.old} (clean)"
+        cases = (
+            ("results/bench_x.md", f"- commit_id: {self.old}"),
+            ("results/bench_x.md", f"- commitid: {self.old}"),
+            ("results/bench_x.md", f"1. commit: {self.old}"),
+            ("results/bench_x.md", f"\u2013 commit: {self.old}"),
+            ("results/bench_x.md", f"- measured commit: {self.old}"),
+            ("results/bench_x.md", f"- COMMIT: {self.old}"),
+            ("results/bench_x.md", "# no field"),
+            ("results/bench_x.md", f"{field}\n- commit: {self.old2}"),
+            ("results/bench_x.md", f"{field}\n- Commit: {self.old}"),
+            ("tests/fixtures/x/good.md", f"- commit_id: {self.old}"),
+            ("tests/fixtures/x/good.md", f"{field}\n{field}"))
+        for path, after in cases:
+            with self.subTest(path=path, after=after):
+                self.write({**self.files, path: self.files[path].replace(field, after, 1)})
+                self.fails("field", where=path)
+        log = self.files["results/run_log.md"]
+        self.write({**self.files, "results/run_log.md": log + f"\n- commit: {self.old}\n"})
+        self.fails("field", where="results/run_log.md: NO_FIELD lists it, and line")
+        self.write({path: text for path, text in self.files.items()
+                    if path != "results/run_log.md"})
+        (self.root / "results/run_log.md").unlink()
+        self.fails("field", where="results/run_log.md: NO_FIELD lists it, and it is no file")
+
+    def test_the_summed_file_holds_one_commits_line(self):
+        # results/oracle_sessions.md holds exactly one `- Commits:` and no singular line.
+        summed = "results/oracle_sessions.md"
+        for text, code_word in ((f"- Commits: {self.old}, {self.old2}\n", None),
+                                ("- Commits: none\n", None),
+                                ("# no field\n", "field"),
+                                (f"- Commits: {self.old}\n- Commits: {self.old2}\n", "field"),
+                                (f"- commit: {self.old}\n", "malformed")):
+            with self.subTest(text=text):
+                self.write({**self.files, summed: text})
+                if code_word is None:
+                    code, output = run_check(self.root)
+                    self.assertEqual(code, 0, output)
+                else:
+                    self.fails(code_word, where=summed)
+
+    def test_prose_after_the_id_stands_only_in_a_file_prose_lists(self):
+        # ", " and prose after the id: only in a file PROSE names, which check_predictions.py
+        # does not read; its further ids must resolve. A PROSE entry whose field has no prose,
+        # or that check_predictions.py reads, fails.
+        prose = f"- Commit: {self.old}, where it was checked again at {self.old2}\n"
+        files = {**self.files, "results/review_x.md": prose}
+        with mock.patch.object(check_commit_ids, "PROSE", ("results/review_x.md",)):
+            self.write(files)
+            code, output = run_check(self.root)
+            self.assertEqual(code, 0, output)
+            wrong = earlier(self.second)[12:24]
+            self.write({**files, "results/review_x.md": prose.replace(self.old2, wrong)})
+            self.fails("unresolved", where="results/review_x.md:1")
+            self.write({**files, "results/review_x.md": f"- Commit: {self.old}\n"})
+            self.fails("malformed", where="results/review_x.md:1")
+        self.write(files)
+        self.fails("malformed", where="results/review_x.md:1")
+        (self.root / "results/review_x.md").unlink()
+        with mock.patch.object(check_commit_ids, "PROSE", ("results/bench_x.md",)):
+            self.write({**self.files, "results/bench_x.md": prose})
+            self.fails("field", where="results/bench_x.md: PROSE lists it, and check_predictions")
+        with mock.patch.object(check_commit_ids, "PROSE", ("results/gone_x.md",)):
+            self.write()
+            self.fails("field", where="results/gone_x.md: PROSE lists it, and it is no file")
+
     def test_a_file_of_positions_that_cannot_be_read_fails(self):
         # A NUL byte or bytes that are not UTF-8 in any file of positions: it fails, named, and
         # is never dropped unseen with its ids.
@@ -424,12 +503,13 @@ class Check(unittest.TestCase):
         for path in paths:
             for bad in (b"\0", b"\xff"):
                 with self.subTest(path=path, bad=bad):
+                    # Each case starts from the scratch tree as setUp gives it.
+                    (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
                     self.write()
                     text = self.files.get(path, json.dumps({"commit": self.old}))
                     (self.root / path).write_bytes(text.encode("utf-8") + bad)
                     self.fails("unreadable", where=path)
-                    if path not in self.files:
-                        (self.root / path).unlink()
+        (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
 
     def test_a_commit_member_that_is_not_a_string_fails(self):
         self.write({**self.files, "docs/numbers.json": json.dumps({"mac": {"commit": 7}})})
@@ -446,16 +526,16 @@ class Check(unittest.TestCase):
                     (self.root / path).unlink(missing_ok=path.startswith("tests"))
                     self.write()
 
-    def test_a_tree_without_the_field_holds_nothing_there_and_the_two_non_ids_pass(self):
-        # A results file with no `- commit:` line, a record without gates, a Commit cell that is
-        # empty (a totals row) or unknown (a run that never recorded its commit): no failure.
+    def test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass(self):
+        # A record without gates, a Commit cell that is empty (a totals row) or unknown (a run
+        # that never recorded its commit), and `unknown` or `none` in RESULTS.md: no failure.
         record = json.loads(self.files["scripts/final_review.json"])
         del record["gates"]
-        files = {**self.files, "results/bench_x.md": "# A result\n\n- prediction: P-1\n",
-                 "scripts/final_review.json": json.dumps(record),
+        files = {**self.files, "scripts/final_review.json": json.dumps(record),
                  "results/run_log.md": self.files["results/run_log.md"]
                  + "| P-2 | P-2 | unknown | Linux | refused |\n| All | | | | |\n",
-                 "RESULTS.md": self.files["RESULTS.md"] + "| T-2 | `unknown` | f |\n"}
+                 "RESULTS.md": self.files["RESULTS.md"] + "| T-2 | `unknown` | f |\n"
+                 + "| T-3 | `none` | f |\n"}
         self.write(files)
         code, output = run_check(self.root)
         self.assertEqual(code, 0, output)

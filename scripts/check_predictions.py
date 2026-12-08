@@ -72,14 +72,15 @@ SUMMED = ("oracle_sessions.md",)
 BLOCK = re.compile(r"^## (P-\d{4}): .*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 FIELD = re.compile(r"^- (prediction|run_id): (.*)$", re.MULTILINE)
 MEASURED = re.compile(r"^- [Cc]ommit: ([0-9a-f]{7,40})\b", re.MULTILINE)
-# Every line that names a commit as a field does, whatever it holds: a `- commit:` or `- Commit:`
-# line must be commit_ids.FIELD_VALUE, one id MEASURED reads, so that a value it would misread or
-# not read (a digit too many, a letter after the id, capitals, a second id, backticks) is refused,
-# and never taken for a file that names no measured commit. `- Commits:` stands only in a SUMMED
-# file, as commit_ids.SUMMED_VALUE, and SUMMED_COMMITS reads each of its ids to be ordered. Any
-# other spelling of the field's name is refused.
-COMMIT_LINE = re.compile(r"^[ \t]*[-*+][ \t]*[^\w\n]*commits?\b[^:\n]{0,20}:.*$",
-                         re.MULTILINE | re.IGNORECASE)
+# The field, a line that begins `- commit:`, `- Commit:` or `- Commits:`; any other line is prose.
+# A file this reads holds at most one: in a file of RESULT_PATTERNS, `- commit:` or `- Commit:`
+# and commit_ids.FIELD_VALUE, one id, which MEASURED reads and this orders, then nothing or a
+# parenthesis that holds no id; in a SUMMED file exactly one, `- Commits:` and
+# commit_ids.SUMMED_VALUE, each of whose ids SUMMED_COMMITS reads and this orders. Anything else
+# is refused, never taken for a file that names no measured commit. A file of RESULT_PATTERNS
+# without the field is placed by its run_id alone; scripts/check_commit_ids.py fails it in the
+# tree, where every such file holds the field.
+COMMIT_LINE = re.compile(r"^- (?:commit|Commit|Commits):.*$", re.MULTILINE)
 SUMMED_COMMITS = re.compile(r"^- Commits: (.*)$", re.MULTILINE)
 # A run's start, as its id carries it: P-0015-20261105T023320Z, maybe with what a row is of.
 RUN_START = re.compile(r"P-\d+-(\d{8}T\d{6}Z)(?![0-9])")
@@ -291,18 +292,30 @@ def check_result(root, path, known, log_text, use_git, measured_commits=None):
     relative = path.relative_to(root).as_posix()
     text = path.read_text(encoding="utf-8")
     summed = log_text is None
-    for line in COMMIT_LINE.findall(text):
+    lines = COMMIT_LINE.findall(text)
+    if len(lines) > 1:
+        yield ("measured-commit-twice", relative, f"holds {len(lines)} field lines, "
+               + ", ".join(repr(line) for line in lines) + "; it holds one")
+        return
+    if summed and not lines:
+        yield ("measured-commit-malformed", relative, "holds no `- Commits:` line, the field of "
+               "a summed file")
+        return
+    for line in lines:
         name, _, value = line.partition(":")
-        if name in ("- commit", "- Commit"):
-            right = value.startswith(" ") and commit_ids.id_value(value[1:])
-        else:
-            right = (summed and name == "- Commits" and value.startswith(" ")
+        if summed:
+            right = (name == "- Commits" and value.startswith(" ")
                      and commit_ids.id_value(value[1:], commit_ids.SUMMED_VALUE))
+        else:
+            right = (name in ("- commit", "- Commit") and value.startswith(" ")
+                     and commit_ids.id_value(value[1:]))
         if not right:
-            yield ("measured-commit-malformed", relative,
-                   f"{line.strip()!r} is not `- commit: ` and a commit id of 7 to 40 lowercase "
-                   "hex digits, with nothing after it but a parenthesis or \", \" and prose"
-                   + (", nor `- Commits: ` and such ids separated by \", \"" if summed else ""))
+            yield ("measured-commit-malformed", relative, f"{line!r} is not "
+                   + ("`- Commits: ` and commit ids of 7 to 40 lowercase hex digits separated by "
+                      "\", \", or none" if summed else
+                      "`- commit: ` and one commit id of 7 to 40 lowercase hex digits, with "
+                      "nothing after it but (clean), (exported by debian_sync.sh) or (with "
+                      "uncommitted changes)"))
             return
     fields = dict(FIELD.findall(text))
     identifier = fields.get("prediction")
