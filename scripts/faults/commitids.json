@@ -1100,6 +1100,50 @@
         "signature": "^FAIL: test_prose_after_the_id_stands_only_in_a_file_prose_lists ",
         "exit": 1
       }
+    },
+    {
+      "id": "commitids-unreadable-listed-file-called-no-file",
+      "breaks": "check_commit_ids.py calls a file PROSE or NO_FIELD lists, and that it cannot read, no file of the tree, beside naming it unreadable",
+      "check": "test_commit_ids.py Check.test_a_listed_file_that_cannot_be_read_is_unreadable_and_never_no_file",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "    malformed = listed_files({**files, **{where: \"\" for _, where, _ in unreadable}})\n",
+          "new": "    malformed = listed_files(files)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_listed_file_that_cannot_be_read_is_unreadable_and_never_no_file"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_listed_file_that_cannot_be_read_is_unreadable_and_never_no_file ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-malformed-value-stripped",
+      "breaks": "check_commit_ids.py shows the value of a malformed field line stripped, so neither a carriage return at its end nor a missing space after its colon shows in the message",
+      "check": "test_commit_ids.py Check.test_a_malformed_field_value_is_shown_as_it_stands",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            malformed.append(not_an_id(where, match[2][1:], name) if match[2].startswith(\" \")\n                             else (\"malformed\", where, f\"`- {match[1]}:` has no space after its \"\n                                   f\"colon: {match[2]!r}\"))\n",
+          "new": "            malformed.append(not_an_id(where, match[2].strip(), name))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_malformed_field_value_is_shown_as_it_stands"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_malformed_field_value_is_shown_as_it_stands ",
+        "exit": 1
+      }
     }
   ]
 }

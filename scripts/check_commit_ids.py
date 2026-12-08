@@ -84,9 +84,12 @@ number, by a clone of this history alone. There the check holds the rows instead
 - the map is in its form: its header, three fields of hex a line, sorted, LF (map).
 
 What it cannot see: a wrong id in prose, or in a pin; an id that is wrong but names another commit
-of the history or matches another row; an old id written in capitals; an id in a file outside the
-positions that is not UTF-8 text, read with its bad bytes replaced. And from a clone of this history
-alone, that the old id had that tree: that was shown once, from the earlier objects (docs/NOTES.md).
+of the history or matches another row; an old id written in capitals; in a file outside the
+positions, that the file is not UTF-8, which it reads with its bad bytes replaced, and an id split
+by a bad byte, or any id where the file holds a NUL byte, which it does not read: either counts as
+no citation of a row, and fails (row-uncited) only where that file was the row's only citer. And
+from a clone of this history alone, that the old id had that tree: that was shown once, from the
+earlier objects (docs/NOTES.md).
 
 Without the whole history, in a tree with no .git (a copy, as on the Linux host) or a shallow
 clone (as actions/checkout makes by default), it holds what needs none: the map's form, rows
@@ -334,9 +337,11 @@ def field_positions(relative, text, malformed):
         else:
             form, name = commit_ids.FIELD_VALUE, FIELD_FORM
         if not (match[2].startswith(" ") and commit_ids.id_value(match[2][1:], form)):
-            # As written, a carriage return of a CRLF line shown as \r, never stripped away.
-            malformed.append(not_an_id(where, match[2][1:] if match[2].startswith(" ")
-                                       else match[2], name))
+            # As written, a carriage return of a CRLF line shown as \r, never stripped away; a value
+            # with no space after the colon is named so.
+            malformed.append(not_an_id(where, match[2][1:], name) if match[2].startswith(" ")
+                             else ("malformed", where, f"`- {match[1]}:` has no space after its "
+                                   f"colon: {match[2]!r}"))
     return [(f"{relative}:{number}", word) for number, match in lines for word in words(match[2])]
 
 

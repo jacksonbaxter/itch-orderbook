@@ -423,10 +423,6 @@ class Check(unittest.TestCase):
         self.write({**self.files, "results/oracle_sessions.md": f"- Commits: {two}\n"})
         code, output = run_check(self.root)
         self.assertEqual(code, 0, output)
-        # A CRLF line: the value is shown as written, its carriage return visible.
-        self.write({**self.files, "results/bench_x.md": self.files["results/bench_x.md"]
-                    .replace("\n", "\r\n")})
-        self.assertIn(f"'{old} (clean)\\r'", self.fails("malformed", where="results/bench_x.md:3"))
 
     def test_a_file_of_the_field_holds_exactly_one_field_line(self):
         # Every results file and Markdown fixture holds one field line, or NO_FIELD lists it:
@@ -497,15 +493,33 @@ class Check(unittest.TestCase):
         with mock.patch.object(check_commit_ids, "PROSE", ("results/gone_x.md",)):
             self.write()
             self.fails("field", where="results/gone_x.md: PROSE lists it, and it is no file")
-        # A listed file that cannot be read is unreadable, and never called no file.
+
+    def test_a_listed_file_that_cannot_be_read_is_unreadable_and_never_no_file(self):
+        # A file PROSE or NO_FIELD lists that holds a NUL byte is named unreadable, and the list's
+        # entry is not called no file of the tree.
+        prose = f"- Commit: {self.old}, where it was checked again at {self.old2}\n"
         self.write({**self.files, "results/review_x.md": prose})
         (self.root / "results/review_x.md").write_bytes(prose.encode() + b"\0")
         (self.root / "results/run_log.md").write_bytes(b"\0")
         with mock.patch.object(check_commit_ids, "PROSE", ("results/review_x.md",)):
             code, output = run_check(self.root)
+        self.assertEqual(code, 1, output)
         self.assertIn("FAIL unreadable results/review_x.md", output)
         self.assertIn("FAIL unreadable results/run_log.md", output)
         self.assertNotIn("it is no file", output)
+
+    def test_a_malformed_field_value_is_shown_as_it_stands(self):
+        # The value is shown as written after the colon's space: a CRLF line's carriage return
+        # visible; and a value with no space after the colon is named so, not shown as if well
+        # formed.
+        old = self.old
+        self.write({**self.files, "results/bench_x.md": self.files["results/bench_x.md"]
+                    .replace("\n", "\r\n")})
+        self.assertIn(f"'{old} (clean)\\r'", self.fails("malformed", where="results/bench_x.md:3"))
+        self.write({**self.files, "results/bench_x.md": self.files["results/bench_x.md"]
+                    .replace(f"- commit: {old}", f"- commit:{old}")})
+        self.assertIn(f"`- commit:` has no space after its colon: '{old} (clean)'",
+                      self.fails("malformed", where="results/bench_x.md:3"))
 
     def test_a_file_of_positions_that_cannot_be_read_fails(self):
         # A NUL byte or bytes that are not UTF-8 in any file of positions: it fails, named, and
