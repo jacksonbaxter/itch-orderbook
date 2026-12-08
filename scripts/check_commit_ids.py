@@ -84,19 +84,20 @@ number, by a clone of this history alone. There the check holds the rows instead
 - the map is in its form: its header, three fields of hex a line, sorted, LF (map).
 
 What it cannot see: a wrong id in prose, or in a pin; an id that is wrong but names another commit
-of the history or matches another row; an old id written in capitals; in a file outside the
+of the history or matches another row; an id written in capitals in prose; in a file outside the
 positions, that the file is not UTF-8, which it reads with its bad bytes replaced, and an id split
-by a bad byte, or any id where the file holds a NUL byte, which it does not read: either counts as
-no citation of a row, and fails (row-uncited) only where that file was the row's only citer. And
-from a clone of this history alone, that the old id had that tree: that was shown once, from the
-earlier objects (docs/NOTES.md).
+by a bad byte, or any id where the file holds a NUL byte, which it does not read: either, like an id
+written in capitals in prose, counts as no citation of a row, and fails (row-uncited) only where
+that file was the row's only citer. And from a clone of this history alone, that the old id had that
+tree: that was shown once, from the earlier objects (docs/NOTES.md).
 
-Without the whole history, in a tree with no .git (a copy, as on the Linux host) or a shallow
-clone (as actions/checkout makes by default), it holds what needs none: the map's form, rows
-cited, rows that overlap, a word matching two rows, stale literals and exceptions; then its last
-line says the history was not checked, and why, rather than a bare ok. With --whole-history, which
-CI's step passes on a clone with the whole history, such a tree fails instead (history-not-whole),
-after the same checks; check.sh's gates stage does not pass it.
+Without the whole history, in a tree with no .git (a copy, as on the Linux host) or a shallow clone
+(as actions/checkout makes by default), it holds what needs none: the map's form, rows cited, rows
+that overlap, a word matching two rows, the files' field lines, the forms of the values, the JSON
+files that must parse, the files of positions that must be readable, stale literals and exceptions;
+then its last line says the history was not checked, and why, rather than a bare ok. With
+--whole-history, which CI's step passes on a clone with the whole history, such a tree fails instead
+(history-not-whole), after the same checks; check.sh's gates stage does not pass it.
 
 Each violation prints as `check_commit_ids: FAIL <code> <where>: <detail>`.
 
