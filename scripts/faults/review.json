@@ -877,6 +877,50 @@
         "signature": "^FAIL: test_no_change_needed_needs_a_reason",
         "exit": 1
       }
+    },
+    {
+      "id": "review-commits-not-through-the-map",
+      "breaks": "review_report.py check resolves a commit named only in the history, not through scripts/commit_ids.csv, so every id of the earlier history is refused",
+      "check": "test_review_report.py TheHistory.test_an_id_of_the_earlier_history_resolves_through_its_row",
+      "mutations": [
+        {
+          "file": "scripts/review_report.py",
+          "old": "        resolver.resolve(commit)\n",
+          "new": "        if not resolver.in_history(commit):\n            raise commit_ids.Unresolved(\"is not in the history\")\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_review_report.py",
+        "TheHistory.test_an_id_of_the_earlier_history_resolves_through_its_row"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_id_of_the_earlier_history_resolves_through_its_row ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "review-unresolved-commit-taken",
+      "breaks": "review_report.py check takes a commit named that resolves neither in the history nor through the map",
+      "check": "test_review_report.py TheHistory.test_an_id_that_resolves_nowhere_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/review_report.py",
+          "old": "        return str(error)\n    return \"\"\n",
+          "new": "        return \"\"\n    return \"\"\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_review_report.py",
+        "TheHistory.test_an_id_that_resolves_nowhere_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_id_that_resolves_nowhere_is_refused ",
+        "exit": 1
+      }
     }
   ]
 }

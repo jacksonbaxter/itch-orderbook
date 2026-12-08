@@ -4687,8 +4687,8 @@
       "mutations": [
         {
           "file": "scripts/check_predictions.py",
-          "old": "        resolved = git(root, \"rev-parse\", \"--verify\", \"-q\", f\"{measured}^{{commit}}\")\n",
-          "new": "        resolved = git(root, \"rev-parse\", \"--verify\", \"-q\", f\"{measured}^{{commit}}\") or \\\n            git(root, \"rev-parse\", \"HEAD\")\n"
+          "old": "        resolved, why = (measured_commits or MeasuredCommits(root)).resolve(measured)\n",
+          "new": "        resolved, why = (measured_commits or MeasuredCommits(root)).resolve(measured)\n        resolved = resolved or git(root, \"rev-parse\", \"HEAD\")\n"
         }
       ],
       "command": [
@@ -6823,6 +6823,116 @@
       ],
       "expect": {
         "signature": "FAIL: test_the_file_is_pinned",
+        "exit": 1
+      }
+    },
+    {
+      "id": "bench-measured-commit-not-through-the-map",
+      "breaks": "check_predictions.py resolves a measured commit with the map's rows left out, so a result citing an id of the earlier history is refused",
+      "check": "test_check_predictions.py MeasuredThroughTheMap.test_an_id_of_the_earlier_history_resolves_through_its_row",
+      "mutations": [
+        {
+          "file": "scripts/check_predictions.py",
+          "old": "                self.resolver = commit_ids.Resolver(self.root)\n",
+          "new": "                self.resolver = commit_ids.Resolver(self.root)\n                self.resolver.rows = ()\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "MeasuredThroughTheMap.test_an_id_of_the_earlier_history_resolves_through_its_row"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_id_of_the_earlier_history_resolves_through_its_row ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "bench-measured-commit-from-the-store",
+      "breaks": "check_predictions.py takes as measured a commit object that lies in the store and that HEAD does not reach, as rev-parse finds it",
+      "check": "test_check_predictions.py MeasuredThroughTheMap.test_a_commit_in_the_store_but_not_the_history_is_unknown",
+      "mutations": [
+        {
+          "file": "scripts/check_predictions.py",
+          "old": "            return None, str(error)\n",
+          "new": "            stored = git(self.root, \"rev-parse\", \"--verify\", \"-q\", f\"{measured}^{{commit}}\")\n            return (stored.strip(), \"\") if stored else (None, str(error))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "MeasuredThroughTheMap.test_a_commit_in_the_store_but_not_the_history_is_unknown"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_commit_in_the_store_but_not_the_history_is_unknown ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "bench-rewording-unresolved-skipped",
+      "breaks": "test_check_predictions.py's Rewordings case skips, as it did before the map, where a rewording commit's id resolves nowhere in a clone with the whole history",
+      "check": "test_check_predictions.py RewordingSteps.test_an_id_that_resolves_nowhere_fails_and_is_no_skip",
+      "mutations": [
+        {
+          "file": "scripts/test_check_predictions.py",
+          "old": "                raise AssertionError(f\"{cited} {error}\") from None\n",
+          "new": "                raise unittest.SkipTest(f\"{cited} {error}\") from None\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "RewordingSteps.test_an_id_that_resolves_nowhere_fails_and_is_no_skip"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_id_that_resolves_nowhere_fails_and_is_no_skip ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "bench-rewording-whole-history-skipped",
+      "breaks": "test_check_predictions.py's Rewordings case skips in every tree, one with the whole history included",
+      "check": "test_check_predictions.py RewordingSteps.test_an_id_that_resolves_nowhere_fails_and_is_no_skip",
+      "mutations": [
+        {
+          "file": "scripts/test_check_predictions.py",
+          "old": "    if commit_ids.history(root)[0] != commit_ids.FULL_HISTORY:\n",
+          "new": "    if True:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "RewordingSteps.test_an_id_that_resolves_nowhere_fails_and_is_no_skip"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_id_that_resolves_nowhere_fails_and_is_no_skip ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "bench-rewording-not-through-the-map",
+      "breaks": "test_check_predictions.py's Rewordings case resolves the rewording commits with the map's rows left out, so their ids of the earlier history resolve nowhere",
+      "check": "test_check_predictions.py RewordingSteps.test_ids_of_the_earlier_history_are_read_through_the_map",
+      "mutations": [
+        {
+          "file": "scripts/test_check_predictions.py",
+          "old": "    resolver = commit_ids.Resolver(root)\n    logs = []\n",
+          "new": "    resolver = commit_ids.Resolver(root)\n    resolver.rows = ()\n    logs = []\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_check_predictions.py",
+        "RewordingSteps.test_ids_of_the_earlier_history_are_read_through_the_map"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_ids_of_the_earlier_history_are_read_through_the_map ",
         "exit": 1
       }
     }

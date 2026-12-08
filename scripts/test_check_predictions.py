@@ -16,7 +16,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_predictions  # noqa: E402
+import commit_ids  # noqa: E402
 import git_env  # noqa: E402
+import test_commit_ids  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = REPO_ROOT / "tests" / "fixtures" / "predictions" / "results"
@@ -566,12 +568,58 @@ class History(unittest.TestCase):
         self.assertIn("prediction-missing", output)
 
 
+def run_log_at(root, commit):
+    """The run log at a commit of the history, which git must give."""
+    found = git_env.run(["git", "-C", str(root), "show", f"{commit}:{check_predictions.RUN_LOG}"],
+                        capture_output=True, text=True, check=False)
+    if found.returncode != 0:
+        raise AssertionError(f"{commit} holds no {check_predictions.RUN_LOG}: {found.stderr.strip()}")
+    return found.stdout
+
+
+def rewording_logs(root, steps):
+    """For each (before, after) of steps, the run log at the commit each id names, each resolved
+    through scripts/commit_ids.py: in the history of HEAD, or through scripts/commit_ids.csv to a
+    commit that is, never an object that merely lies in the store. Where the tree holds no whole
+    history (no .git, or a shallow clone) it skips, as it always has; in a whole history an id
+    that resolves nowhere fails, and is never a skip."""
+    if commit_ids.history(root)[0] != commit_ids.FULL_HISTORY:
+        before, after = steps[0]
+        raise unittest.SkipTest(f"this clone does not hold {before} and {after} (a shallow one?), "
+                                "so only the pin on the file's bytes is checked")
+    resolver = commit_ids.Resolver(root)
+    logs = []
+    for before, after in steps:
+        pair = []
+        for cited in (before, after):
+            try:
+                pair.append(run_log_at(root, resolver.resolve(cited)))
+            except commit_ids.Unresolved as error:
+                raise AssertionError(f"{cited} {error}") from None
+        logs.append(tuple(pair))
+    return logs
+
+
+def changed_lines(logs):
+    """{digest of a line as it was: digest of the line it became} over each (before, after)."""
+    expected = {}
+    for old, new in logs:
+        old, new = old.split("\n"), new.split("\n")
+        if len(old) != len(new):
+            raise AssertionError(f"a rewording changed the log's {len(old)} lines to {len(new)}")
+        expected.update({check_predictions.digest(a): check_predictions.digest(b)
+                         for a, b in zip(old, new) if a != b})
+    return expected
+
+
 class Rewordings(unittest.TestCase):
     """r14-5: scripts/run_log_rewordings.json is pinned, so that no entry added later lets an
     edit of the log through unseen. Its entries are exactly the lines that changed between the
     log before and after each rewording commit, below; the file's sha256 is pinned too, so that
-    any change to it is a change to this test. In a clone without those commits (a shallow
-    one), the history half is skipped and says so, and the pin on the file's bytes still holds."""
+    any change to it is a change to this test. The commits are cited by their ids of the earlier
+    history and resolved through scripts/commit_ids.csv. In a clone without the whole history (a
+    shallow one) or a tree without .git, the history half is skipped and says so, and the pin on
+    the file's bytes still holds; in a whole history an id that resolves nowhere fails."""
 
     # (the commit before, the rewording commit): the kinds (2026-11-13), then the grammar's
     # order (r14-2), then six kinds the raw records support (r14-9), the same day.
@@ -585,22 +633,130 @@ class Rewordings(unittest.TestCase):
         self.assertEqual(len(check_predictions.rewordings(REPO_ROOT)), self.ENTRIES)
 
     def test_the_entries_are_the_rewording_commits_changes(self):
-        def log(commit):
-            found = git_env.run(["git", "-C", str(REPO_ROOT), "show",
-                                 f"{commit}:{check_predictions.RUN_LOG}"],
-                                capture_output=True, text=True, check=False)
-            return found.stdout if found.returncode == 0 else None
-        expected = {}
-        for before, after in self.STEPS:
-            old, new = log(before), log(after)
-            if old is None or new is None:
-                self.skipTest(f"this clone does not hold {before} and {after} (a shallow one?), "
-                              "so only the pin on the file's bytes is checked")
-            old, new = old.split("\n"), new.split("\n")
-            self.assertEqual(len(old), len(new))
-            expected.update({check_predictions.digest(a): check_predictions.digest(b)
-                             for a, b in zip(old, new) if a != b})
-        self.assertEqual(check_predictions.rewordings(REPO_ROOT), expected)
+        self.assertEqual(check_predictions.rewordings(REPO_ROOT),
+                         changed_lines(rewording_logs(REPO_ROOT, self.STEPS)))
+
+
+LOG = "# Run log\n\n| Run | Prediction | Commit | OS | Outcome |\n|---|---|---|---|---|\n"
+
+
+class RewordingSteps(unittest.TestCase):
+    """rewording_logs() on a scratch history of a log reworded once: through the map, in the
+    history, and never by a skip where the history is whole."""
+
+    def setUp(self):
+        self.scratch = test_commit_ids.Scratch(self)
+        self.root = self.scratch.repo()
+        log = Path(self.root / check_predictions.RUN_LOG)
+        log.parent.mkdir()
+        self.before = self.scratch.commit(self.root, {check_predictions.RUN_LOG: LOG + "| a |\n"})
+        self.after = self.scratch.commit(self.root, {check_predictions.RUN_LOG: LOG + "| b |\n"})
+        self.old = (test_commit_ids.earlier(self.before)[:7], test_commit_ids.earlier(self.after)[:7])
+
+    def mapped(self, *pairs):
+        rows = [(cited, commit, self.scratch.tree(self.root, commit)) for cited, commit in pairs]
+        (self.root / commit_ids.MAP).parent.mkdir(exist_ok=True)
+        (self.root / commit_ids.MAP).write_text(test_commit_ids.map_text(*rows), encoding="utf-8")
+
+    def test_ids_of_the_earlier_history_are_read_through_the_map(self):
+        self.mapped((self.old[0], self.before), (self.old[1], self.after))
+        self.assertEqual(changed_lines(rewording_logs(self.root, [self.old])),
+                         {check_predictions.digest("| a |"): check_predictions.digest("| b |")})
+
+    def test_ids_of_the_history_are_read_as_they_are(self):
+        self.assertEqual(len(rewording_logs(self.root, [(self.before[:7], self.after[:12])])), 1)
+
+    def fails(self, steps, why):
+        """rewording_logs fails on steps, saying why; a skip is a failure of this test."""
+        try:
+            rewording_logs(self.root, steps)
+        except unittest.SkipTest as skip:
+            self.fail(f"a whole history was skipped: {skip}")
+        except AssertionError as error:
+            self.assertIn(why, str(error))
+        else:
+            self.fail("an id that resolves nowhere was read")
+
+    def test_an_id_that_resolves_nowhere_fails_and_is_no_skip(self):
+        self.mapped((self.old[0], self.before))
+        self.fails([self.old], f"{self.old[1]} is not in the history and matches no row")
+
+    def test_a_commit_in_the_store_but_not_the_history_fails(self):
+        stray = self.scratch.stray(self.root)
+        self.assertEqual(run_log_at(self.root, stray), LOG + "| b |\n")
+        self.fails([(self.before[:7], stray[:12])], f"{stray[:12]} is not in the history")
+
+    def test_without_the_whole_history_it_skips_as_before(self):
+        copy = self.scratch.root / "copy"
+        shutil.copytree(self.root, copy, ignore=shutil.ignore_patterns(".git"))
+        for root in (self.scratch.shallow_clone(self.root), copy):
+            with self.subTest(root=root.name):
+                with self.assertRaisesRegex(unittest.SkipTest, rf"this clone does not hold "
+                                            rf"{self.old[0]} and {self.old[1]} \(a shallow one\?\)"):
+                    rewording_logs(root, [self.old])
+
+
+class MeasuredThroughTheMap(unittest.TestCase):
+    """The commit a result says it measured, resolved through scripts/commit_ids.py: an id of the
+    earlier history through its row, and never an object that merely lies in the store."""
+
+    def setUp(self):
+        self.scratch = test_commit_ids.Scratch(self)
+        self.root = self.scratch.repo()
+        (self.root / "results").mkdir()
+        shutil.copy(FIXTURE / "predictions.md", self.root / "results" / "predictions.md")
+        self.scratch.commit(self.root)
+        self.measured = self.scratch.commit(self.root, {"src.txt": "the code measured\n"})
+
+    def result(self, cited, rows=()):
+        shutil.copy(FIXTURE / "run_log.md", self.root / "results" / "run_log.md")
+        (self.root / "results" / "bench_fixture.md").write_text(
+            f"# A fixture result\n\n- commit: {cited} (clean)\n- prediction: P-0001\n"
+            "- run_id: P-0001-20261031T100005Z\n", encoding="utf-8")
+        if rows:
+            (self.root / "scripts").mkdir(exist_ok=True)
+            (self.root / commit_ids.MAP).write_text(test_commit_ids.map_text(*rows),
+                                                    encoding="utf-8")
+        self.scratch.commit(self.root)
+
+    def test_an_id_of_the_earlier_history_resolves_through_its_row(self):
+        old = test_commit_ids.earlier(self.measured)[:12]
+        self.result(old, [(old, self.measured, self.scratch.tree(self.root, self.measured))])
+        code, output = check(self.root)
+        self.assertEqual(code, 0, output)
+
+    def test_a_word_longer_than_its_rows_form_is_unknown(self):
+        # A wrong id that merely begins with a row's cited id resolves nowhere.
+        old = test_commit_ids.earlier(self.measured)
+        self.result(old, [(old[:12], self.measured, self.scratch.tree(self.root, self.measured))])
+        code, output = check(self.root)
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"FAIL measured-commit-unknown results/bench_fixture.md: {old} is not in the "
+                      "history and matches no row", output)
+
+    def test_without_its_row_an_id_of_the_earlier_history_is_unknown(self):
+        old = test_commit_ids.earlier(self.measured)[:12]
+        self.result(old)
+        code, output = check(self.root)
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"FAIL measured-commit-unknown results/bench_fixture.md: {old} is not in the "
+                      "history and matches no row", output)
+
+    def test_a_row_whose_commit_has_another_tree_is_unknown(self):
+        old = test_commit_ids.earlier(self.measured)[:12]
+        first = self.scratch.git("-C", self.root, "rev-list", "--max-parents=0", "HEAD").strip()
+        self.result(old, [(old, self.measured, self.scratch.tree(self.root, first))])
+        code, output = check(self.root)
+        self.assertEqual(code, 1, output)
+        self.assertIn("whose tree is not the row's", output)
+
+    def test_a_commit_in_the_store_but_not_the_history_is_unknown(self):
+        stray = self.scratch.stray(self.root)
+        self.result(stray[:12])
+        code, output = check(self.root)
+        self.assertEqual(code, 1, output)
+        self.assertIn(f"FAIL measured-commit-unknown results/bench_fixture.md: {stray[:12]} is not "
+                      "in the history", output)
 
 
 if __name__ == "__main__":

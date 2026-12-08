@@ -116,7 +116,11 @@ stage_format() {
   clang-format --dry-run -Werror $files
 }
 
-stage_gates() { python_test scripts/gates.py && python_test scripts/test_gates.py; }
+# The gates, and the commit ids the tree holds against scripts/commit_ids.csv and the history.
+stage_gates() {
+  python_test scripts/gates.py && python_test scripts/test_gates.py &&
+    python_test scripts/check_commit_ids.py
+}
 
 stage_script_tests() {
   python_test scripts/test_fetch_data.py &&
@@ -132,6 +136,7 @@ stage_script_tests() {
     python_test scripts/test_sanitizer_tests.py &&
     python_test scripts/test_fuzz_report.py &&
     python_test scripts/test_process_kinds.py &&
+    python_test scripts/test_commit_ids.py &&
     python_test scripts/test_review_report.py &&
     python_test scripts/test_git_env.py
 }

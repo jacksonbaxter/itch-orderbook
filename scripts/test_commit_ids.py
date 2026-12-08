@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""scripts/commit_ids.py and scripts/check_commit_ids.py on scratch repositories of their own.
+
+Every scratch repository is made here, by Scratch, in a folder of the system temp folder that
+lies in no git work tree (the test refuses to start otherwise), with its own HOME, its own
+temporary folder and an empty git config, set in os.environ for the test's run so that every
+git the test or the code under test starts reads nothing of this machine's. Each git is started
+through scripts/git_env.py. No id of either history is written here: every id a test cites is
+made by its own repository, or made up from one.
+
+    python3 -B scripts/test_commit_ids.py
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import check_commit_ids  # noqa: E402
+import commit_ids  # noqa: E402
+import git_env  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def enclosing_work_tree(path):
+    for folder in (path, *path.parents):
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+class Scratch:
+    """A scratch folder for one test, outside every work tree, removed after it; HOME, TMPDIR and
+    git's global config are its own while the test runs."""
+
+    def __init__(self, test):
+        temp = Path(tempfile.gettempdir()).resolve()
+        if enclosing_work_tree(temp) is not None:
+            raise AssertionError(f"refusing to start: the temp folder {temp} lies in the git work "
+                                 f"tree {enclosing_work_tree(temp)}; set TMPDIR elsewhere")
+        self.root = Path(tempfile.mkdtemp(prefix="test_commit_ids_")).resolve()
+        test.addCleanup(shutil.rmtree, self.root, True)
+        for name in ("home", "tmp", "no-hooks"):
+            (self.root / name).mkdir()
+        (self.root / "gitconfig").write_text("", encoding="utf-8")
+        own = {"HOME": str(self.root / "home"), "TMPDIR": str(self.root / "tmp"),
+               "GIT_CONFIG_GLOBAL": str(self.root / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1"}
+        patcher = mock.patch.dict(os.environ, own)
+        patcher.start()
+        test.addCleanup(patcher.stop)
+        tempdir = mock.patch.object(tempfile, "tempdir", str(self.root / "tmp"))
+        tempdir.start()
+        test.addCleanup(tempdir.stop)
+        self.clock = 1793433600
+
+    def git(self, *args, cwd=None):
+        """The scratch repositories' git, in the scratch folder only; its output."""
+        for arg in args:
+            if str(arg).startswith("/") and not Path(arg).resolve().is_relative_to(self.root):
+                raise AssertionError(f"refusing to point the scratch git at {arg}")
+        self.clock += 60
+        when = f"@{self.clock} +0000"
+        done = git_env.run(["git", "-c", "user.name=fixture", "-c", "user.email=fixture@example.org",
+                            "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main",
+                            "-c", f"core.hooksPath={self.root / 'no-hooks'}", *map(str, args)],
+                           cwd=cwd or self.root, capture_output=True, text=True, check=False,
+                           env={**os.environ, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when})
+        if done.returncode != 0:
+            raise AssertionError(f"the scratch repository's {args[:3]} failed: {done.stderr}")
+        return done.stdout
+
+    def repo(self, name="repo"):
+        root = self.root / name
+        self.git("init", "-q", root)
+        return root
+
+    def commit(self, root, files=None, message="a scratch commit"):
+        """Writes the files ({path: text}), commits everything, and gives the commit's full id."""
+        for path, text in (files or {}).items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text, encoding="utf-8")
+        self.git("-C", root, "add", "-A")
+        self.git("-C", root, "commit", "-q", "--allow-empty", "-m", message)
+        return self.git("-C", root, "rev-parse", "HEAD").strip()
+
+    def tree(self, root, commit):
+        return self.git("-C", root, "rev-parse", f"{commit}^{{tree}}").strip()
+
+    def stray(self, root):
+        """A commit object that lies in the store and that HEAD does not reach: made on a branch
+        since deleted, with its reflog kept."""
+        self.git("-C", root, "checkout", "-q", "-b", "stray")
+        commit = self.commit(root, {"stray.txt": "a stray change\n"}, "on a branch since deleted")
+        self.git("-C", root, "checkout", "-q", "main")
+        self.git("-C", root, "branch", "-q", "-D", "stray")
+        return commit
+
+    def shallow_clone(self, source, name="shallow"):
+        target = self.root / name
+        self.git("clone", "-q", "--depth", "1", f"file://{source}", target)
+        return target
+
+
+def earlier(commit, taken=()):
+    """An id of no history, made from a commit's: its digits in reverse, which the history
+    holds the start of only by a chance of about one in 2**28 for each commit."""
+    made = commit[::-1]
+    assert made not in taken
+    return made
+
+
+def map_text(*rows):
+    """The map's text for (cited id, commit, tree) rows, sorted."""
+    return "".join(f"{line}\n" for line in [commit_ids.HEADER, *sorted(",".join(r) for r in rows)])
+
+
+class Map(unittest.TestCase):
+    """The map's form, read without git."""
+
+    ROW = ("a" * 7, "b" * 40, "c" * 40)
+
+    def test_a_map_in_its_form_is_read(self):
+        rows = commit_ids.parse_map(map_text(self.ROW, ("d" * 12, "e" * 40, "f" * 40)))
+        self.assertEqual([(r.cited_id, r.commit, r.tree, r.line) for r in rows],
+                         [(*self.ROW, 2), ("d" * 12, "e" * 40, "f" * 40, 3)])
+
+    def test_a_wrong_header_is_refused(self):
+        with self.assertRaisesRegex(commit_ids.MapError, "the header is"):
+            commit_ids.parse_map(map_text(self.ROW).replace("cited_id,commit", "old,new"))
+
+    def test_a_malformed_line_is_refused(self):
+        for line in ("a" * 6 + "," + "b" * 40 + "," + "c" * 40, "a" * 7 + "," + "b" * 39 + "," + "c" * 40,
+                     "a" * 7 + "," + "b" * 40, "A" * 7 + "," + "b" * 40 + "," + "c" * 40,
+                     "a" * 7 + "," + "b" * 40 + "," + "c" * 40 + ",2026-12-05", ""):
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(commit_ids.MapError, "is not a cited id"):
+                    commit_ids.parse_map(f"{commit_ids.HEADER}\n{line}\n")
+
+    def test_an_unsorted_map_is_refused(self):
+        text = f"{commit_ids.HEADER}\n{'d' * 7},{'b' * 40},{'c' * 40}\n{'a' * 7},{'b' * 40},{'c' * 40}\n"
+        with self.assertRaisesRegex(commit_ids.MapError, "sorted by cited_id"):
+            commit_ids.parse_map(text)
+        with self.assertRaisesRegex(commit_ids.MapError, "sorted by cited_id"):
+            commit_ids.parse_map(map_text(self.ROW) + ",".join(self.ROW) + "\n")
+
+    def test_a_carriage_return_or_no_last_line_end_is_refused(self):
+        with self.assertRaisesRegex(commit_ids.MapError, "LF only"):
+            commit_ids.parse_map(map_text(self.ROW).replace("\n", "\r\n"))
+        with self.assertRaisesRegex(commit_ids.MapError, "no line end"):
+            commit_ids.parse_map(map_text(self.ROW)[:-1])
+
+    def test_a_tree_with_no_map_has_no_rows(self):
+        self.assertEqual(commit_ids.read_map(Scratch(self).root), ())
+
+
+class Resolve(unittest.TestCase):
+    """commit_ids.Resolver on a scratch history: by its start in the history of HEAD, or through
+    one row whose commit HEAD reaches with the row's tree, and nothing else."""
+
+    def setUp(self):
+        self.scratch = Scratch(self)
+        self.root = self.scratch.repo()
+        self.first = self.scratch.commit(self.root, {"a.txt": "one\n"})
+        self.head = self.scratch.commit(self.root, {"a.txt": "two\n"})
+
+    def resolver(self, *rows):
+        (self.root / commit_ids.MAP).parent.mkdir(exist_ok=True)
+        (self.root / commit_ids.MAP).write_text(map_text(*rows), encoding="utf-8")
+        return commit_ids.Resolver(self.root)
+
+    def row(self, cited, commit):
+        return (cited, commit, self.scratch.tree(self.root, commit))
+
+    def refused(self, resolver, word, why):
+        with self.assertRaisesRegex(commit_ids.Unresolved, why):
+            resolver.resolve(word)
+
+    def test_a_word_of_the_history_resolves_by_its_start(self):
+        resolver = self.resolver()
+        self.assertEqual(resolver.state, commit_ids.FULL_HISTORY)
+        for word in (self.first[:7], self.first[:12], self.first):
+            self.assertEqual(resolver.resolve(word), self.first)
+
+    def test_an_earlier_id_resolves_through_its_row(self):
+        old = earlier(self.first)
+        resolver = self.resolver(self.row(old[:12], self.first))
+        for word in (old[:7], old[:11], old[:12]):
+            with self.subTest(word=word):
+                self.assertEqual(resolver.resolve(word), self.first)
+
+    def test_a_word_longer_than_its_rows_form_resolves_nowhere(self):
+        # The row carries the longest form cited, so a longer word, a wrong id that merely begins
+        # with the row's form among them, is cited nowhere in that form and names no commit.
+        old = earlier(self.first)
+        resolver = self.resolver(self.row(old[:12], self.first))
+        for word in (old[:13], old):
+            with self.subTest(word=word):
+                self.refused(resolver, word, "is not in the history and matches no row")
+
+    def test_without_its_row_an_earlier_id_resolves_nowhere(self):
+        self.refused(self.resolver(), earlier(self.first)[:12], "matches no row")
+        (self.root / commit_ids.MAP).unlink()
+        self.refused(commit_ids.Resolver(self.root), earlier(self.first)[:12], "matches no row")
+
+    def test_an_object_in_the_store_that_head_does_not_reach_is_refused(self):
+        stray = self.scratch.stray(self.root)
+        self.assertEqual(self.scratch.git("-C", self.root, "cat-file", "-t", stray).strip(), "commit")
+        resolver = self.resolver()
+        self.refused(resolver, stray[:12], "is not in the history and matches no row")
+        old = earlier(stray)
+        resolver = self.resolver(self.row(old[:12], stray))
+        self.refused(resolver, old[:12], "which is not in the history either")
+
+    def test_a_row_whose_commit_has_another_tree_is_refused(self):
+        old = earlier(self.first)
+        self.refused(self.resolver((old[:12], self.first, self.scratch.tree(self.root, self.head))),
+                     old[:12], "whose tree is not the row's")
+
+    def test_a_word_matching_two_rows_is_refused(self):
+        old = earlier(self.first)
+        resolver = self.resolver(self.row(old[:7], self.first), self.row(old[:12], self.head))
+        self.refused(resolver, old[:7], "matches 2 rows")
+        self.assertEqual(resolver.resolve(old[:12]), self.head)
+        # Two rows that part only at their last digit: the word they start with matches both.
+        sibling = old[:11] + ("0" if old[11] != "0" else "1")
+        resolver = self.resolver(self.row(old[:12], self.first), self.row(sibling, self.head))
+        self.refused(resolver, old[:11], "matches 2 rows")
+        self.assertEqual(resolver.resolve(old[:12]), self.first)
+
+    def test_a_word_that_starts_two_commits_of_the_history_is_refused(self):
+        # Two commits whose ids share their first seven digits cannot be made at will, so the
+        # history the resolver read is replaced by two such made-up commits.
+        resolver = self.resolver()
+        tree = resolver.commits[self.head]
+        start = self.head[:7]
+        resolver.commits = {start + "0" * 33: tree, start + "1" * 33: tree}
+        self.refused(resolver, start, "is the start of 2 commits of the history")
+        self.assertEqual(resolver.resolve(start + "1"), start + "1" * 33)
+
+    def test_a_word_that_resolves_both_ways_is_refused(self):
+        self.refused(self.resolver(self.row(self.first[:7], self.head)), self.first[:7],
+                     "of the history and matches")
+
+    def test_a_shallow_clone_and_a_copy_without_git_say_so(self):
+        clone = self.scratch.shallow_clone(self.root)
+        state, commits = commit_ids.history(clone)
+        self.assertEqual((state, list(commits)), (commit_ids.SHALLOW, [self.head]))
+        copy = self.scratch.root / "copy"
+        shutil.copytree(self.root, copy, ignore=shutil.ignore_patterns(".git"))
+        self.assertEqual(commit_ids.history(copy), (commit_ids.NO_GIT, {}))
+
+
+def run_check(root):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = check_commit_ids.main(["--root", str(root)])
+    return code, out.getvalue()
+
+
+LITERAL = "scripts/test_literal.py"
+
+
+class Check(unittest.TestCase):
+    """check_commit_ids.py on a scratch tree that holds an id in each kind of position, of the
+    history and of the earlier history; its literal is a scratch file of its own, and it has no
+    stand-in, so LITERALS and EXCEPTIONS are the scratch tree's."""
+
+    def setUp(self):
+        self.scratch = Scratch(self)
+        self.root = self.scratch.repo()
+        self.first = self.scratch.commit(self.root, {"src.txt": "one\n"})
+        self.second = self.scratch.commit(self.root, {"src.txt": "two\n"})
+        self.old = earlier(self.first)[:12]
+        self.old2 = earlier(self.second)[:7]
+        for patch in (mock.patch.object(check_commit_ids, "LITERALS", (
+                (LITERAL, r'^STEPS = \((.*)\)$', "a scratch literal"),)),
+                mock.patch.object(check_commit_ids, "EXCEPTIONS", {})):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.files = {
+            "scripts/final_review.json": json.dumps({
+                "checked_at": self.second[:7], "rechecked": [{"what": "x", "at": self.old[:7]}],
+                "reviewers": [{"commits": [self.old]}], "findings": [{"commits": [self.second[:7]]}],
+                "gates": [{"at": self.old, "findings": [{"commits": [self.old2]}]}]}),
+            "results/bench_x.md": f"# A result\n\n- commit: {self.old} (clean)\n",
+            "results/run_log.md": ("| Run | Prediction | Commit | OS | Outcome |\n|---|---|---|---|---|\n"
+                                   f"| P-1 | P-1 | {self.second[:12]} (clean) | Darwin | published |\n"),
+            "RESULTS.md": f"| Check | Commit | File |\n|---|---|---|\n| T-1 | `{self.old2}` | f |\n",
+            "tests/fixtures/x/good.md": f"- commit: {self.old} (clean)\n",
+            "docs/numbers.json": json.dumps({"mac": {"commit": f"{self.old} (clean)"}}),
+            LITERAL: f'STEPS = (("{self.old[:7]}", "{self.second[:7]}"),)\n',
+            "docs/NOTES.md": f"Prose names {self.old} and {self.old2}, and a hash, 9e3779b97f4a7c15.\n",
+        }
+        self.rows = [(self.old, self.first, self.scratch.tree(self.root, self.first)),
+                     (self.old2, self.second, self.scratch.tree(self.root, self.second))]
+
+    def write(self, files=None, rows=None, commit=True):
+        files = self.files if files is None else files
+        for path, text in {**files, commit_ids.MAP.as_posix():
+                           map_text(*(self.rows if rows is None else rows))}.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text, encoding="utf-8")
+        if commit:
+            self.scratch.commit(self.root)
+
+    def fails(self, code_word, *, where=""):
+        code, output = run_check(self.root)
+        self.assertEqual(code, 1, output)
+        self.assertRegex(output, rf"check_commit_ids: FAIL {code_word} {where}")
+        return output
+
+    def test_a_tree_whose_ids_resolve_passes(self):
+        self.write()
+        code, output = run_check(self.root)
+        self.assertEqual(code, 0, output)
+        self.assertIn("check_commit_ids: ok, 2 rows; 13 ids held where an id stands, 4 in the "
+                      "history, 9 through the map", output)
+
+    def test_an_id_held_where_an_id_stands_that_resolves_nowhere_fails(self):
+        wrong = earlier(self.first)[12:24]
+        for path, old, where in (
+                ("scripts/final_review.json", self.second[:7], "scripts/final_review.json checked_at"),
+                ("scripts/final_review.json", self.old2, r"scripts/final_review.json gates\[\]\.findings"),
+                ("results/bench_x.md", self.old, "results/bench_x.md:3"),
+                ("results/run_log.md", self.second[:12], "results/run_log.md:3"),
+                ("RESULTS.md", self.old2, "RESULTS.md:3"),
+                ("tests/fixtures/x/good.md", self.old, "tests/fixtures/x/good.md:1"),
+                ("docs/numbers.json", self.old, 'docs/numbers.json "commit"'),
+                (LITERAL, self.old[:7], f"{LITERAL}:1")):
+            with self.subTest(path=path):
+                self.write({**self.files, path: self.files[path].replace(old, wrong[:len(old)], 1)})
+                self.fails("unresolved", where=where)
+        self.write({**self.files, f"results/{wrong}.md": "a file named by an id\n"})
+        self.fails("unresolved", where=f"file name results/{wrong}.md")
+
+    def test_a_word_longer_than_its_rows_form_fails(self):
+        longer = earlier(self.first)
+        self.assertTrue(longer.startswith(self.old))
+        files = {**self.files, "results/bench_x.md": f"# A result\n\n- commit: {longer} (clean)\n",
+                 "scripts/final_review.json": self.files["scripts/final_review.json"].replace(
+                     f'"at": "{self.old}"', f'"at": "{longer}"', 1)}
+        self.write(files)
+        output = self.fails("unresolved", where="results/bench_x.md:3")
+        self.assertIn(f"FAIL unresolved scripts/final_review.json gates[].at: {longer} is not in the "
+                      "history and matches no row", output)
+
+    def test_an_id_in_the_store_but_not_the_history_fails(self):
+        stray = self.scratch.stray(self.root)
+        self.write({**self.files, "results/bench_x.md": f"- commit: {stray[:12]} (clean)\n"})
+        self.fails("unresolved", where="results/bench_x.md:1")
+
+    def test_a_row_whose_commit_is_not_in_the_history_fails(self):
+        stray = self.scratch.stray(self.root)
+        self.write(rows=[self.rows[0], (self.old2, stray, self.scratch.tree(self.root, stray))])
+        self.fails("row-commit", where=f"{commit_ids.MAP}:3")
+
+    def test_a_row_whose_commit_has_another_tree_fails(self):
+        self.write(rows=[self.rows[0], (self.old2, self.second, self.rows[0][2])])
+        self.fails("row-tree", where=f"{commit_ids.MAP}:3")
+
+    def test_a_row_no_file_cites_fails(self):
+        third = earlier(self.second)[:12]
+        self.write(rows=self.rows + [(third, self.second, self.rows[1][2])])
+        self.fails("row-uncited", where=f"{commit_ids.MAP}:4")
+
+    def test_a_cited_form_that_matches_two_rows_fails(self):
+        # The shorter row's form stands only in prose, so the map alone shows it.
+        longer = earlier(self.second)[:12]
+        self.files["docs/NOTES.md"] += f"And {longer}.\n"
+        self.write(rows=self.rows + [(longer, self.second, self.rows[1][2])])
+        self.fails("two-rows", where=f"{commit_ids.MAP}:")
+
+    def test_a_row_that_is_the_start_of_a_commit_of_the_history_fails(self):
+        self.files["docs/NOTES.md"] += f"And {self.first[:9]}.\n"
+        self.write(rows=self.rows + [(self.first[:9], self.second, self.rows[1][2])])
+        self.fails("row-in-history")
+
+    def test_the_map_out_of_its_form_fails(self):
+        self.write()
+        path = self.root / commit_ids.MAP
+        good = path.read_text(encoding="utf-8")
+        lines = good.split("\n")
+        for name, text in (("header", good.replace("cited_id", "old_id", 1)),
+                           ("unsorted", "\n".join([lines[0], lines[2], lines[1], ""])),
+                           ("malformed", good + "not,a,row\n"), ("crlf", good.replace("\n", "\r\n"))):
+            with self.subTest(name=name):
+                path.write_text(text, encoding="utf-8")
+                self.fails("map")
+        path.unlink()
+        self.fails("map", where=f"{commit_ids.MAP}: {commit_ids.MAP}: there is no map")
+
+    def test_a_literal_no_longer_found_fails(self):
+        self.write({**self.files, LITERAL: "STEPS = ()\nSTEPS_GONE = 1\n"})
+        self.fails("literal", where=LITERAL)
+
+    def test_a_stand_in_holds_only_in_its_folder_and_only_while_used(self):
+        stand_in = earlier(self.first)[20:32]
+        with mock.patch.object(check_commit_ids, "EXCEPTIONS",
+                               {stand_in: ("tests/fixtures/", "a stand-in")}):
+            self.write({**self.files, "tests/fixtures/x/stand_in.md": f"- commit: {stand_in}\n"})
+            self.assertEqual(run_check(self.root)[0], 0)
+            (self.root / "tests/fixtures/x/stand_in.md").unlink()
+            self.write({**self.files, "results/bench_y.md": f"- commit: {stand_in}\n"})
+            self.fails("unresolved", where="results/bench_y.md:1")
+            self.fails("exception", where=stand_in)
+
+    def test_without_the_whole_history_it_holds_what_needs_none(self):
+        self.write()
+        for name, root in (("shallow", self.scratch.shallow_clone(self.root)), ("copy", None)):
+            with self.subTest(name=name):
+                if root is None:
+                    root = self.scratch.root / "copy"
+                    shutil.copytree(self.root, root, ignore=shutil.ignore_patterns(".git"))
+                code, output = run_check(root)
+                self.assertEqual(code, 0, output)
+                self.assertIn("each matched against the rows only; history not checked", output)
+                (root / "docs" / "NOTES.md").write_text("", encoding="utf-8")
+                (root / "results" / "bench_x.md").write_text("", encoding="utf-8")
+                (root / "tests" / "fixtures" / "x" / "good.md").write_text("", encoding="utf-8")
+                (root / "docs" / "numbers.json").write_text("{}", encoding="utf-8")
+                (root / "scripts" / "final_review.json").write_text("{}", encoding="utf-8")
+                code, output = run_check(root)
+                self.assertEqual(code, 1, output)
+                self.assertIn(f"FAIL row-uncited {commit_ids.MAP}:2", output)
+
+
+    def test_without_the_whole_history_a_word_matching_two_rows_fails(self):
+        # Two rows that part only at their last digit, both cited in prose, and a results field
+        # that cites the start they share: it matches both rows, with or without the history.
+        longer = earlier(self.second)[:12]
+        sibling = longer[:11] + ("0" if longer[11] != "0" else "1")
+        tree = self.rows[1][2]
+        self.files["docs/NOTES.md"] += f"And {longer} and {sibling}.\n"
+        self.files["results/bench_x.md"] += f"- commit: {longer[:11]} (clean)\n"
+        self.write(rows=self.rows + [(longer, self.second, tree), (sibling, self.second, tree)])
+        expected = f"FAIL unresolved results/bench_x.md:4: {longer[:11]} matches 2 rows"
+        self.assertIn(expected, self.fails("unresolved"))
+        copied = self.scratch.root / "copy"
+        shutil.copytree(self.root, copied, ignore=shutil.ignore_patterns(".git"))
+        for name, root in (("shallow", self.scratch.shallow_clone(self.root)), ("copy", copied)):
+            with self.subTest(name=name):
+                code, output = run_check(root)
+                self.assertEqual(code, 1, output)
+                self.assertIn(expected, output)
+
+
+class Committed(unittest.TestCase):
+    def test_the_tree_passes(self):
+        code, output = run_check(REPO_ROOT)
+        self.assertEqual(code, 0, output)
+
+
+if __name__ == "__main__":
+    unittest.main()

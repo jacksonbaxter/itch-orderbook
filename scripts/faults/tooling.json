@@ -1312,29 +1312,56 @@
       }
     },
     {
-      "id": "tooling-review-report-in-history-uncleared",
-      "breaks": "review_report.py's in_history starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
-      "check": "scripts/test_git_env.py Sites.test_review_report_in_history",
+      "id": "tooling-commit-ids-history-uncleared",
+      "breaks": "commit_ids.py's history lists HEAD's commits with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_commit_ids_history",
       "mutations": [
         {
-          "file": "scripts/review_report.py",
+          "file": "scripts/commit_ids.py",
           "old": "import re\nimport sys\n",
           "new": "import re\nimport subprocess\nimport sys\n"
         },
         {
-          "file": "scripts/review_report.py",
-          "old": "    return git_env.run([\"git\", \"-C\", str(root), \"merge-base\", \"--is-ancestor\", commit, \"HEAD\"],\n",
-          "new": "    return subprocess.run([\"git\", \"-C\", str(root), \"merge-base\", \"--is-ancestor\", commit, \"HEAD\"],\n"
+          "file": "scripts/commit_ids.py",
+          "old": "    listed = git_env.run([\"git\", \"-C\", str(root), \"log\", \"--format=%H %T\", \"HEAD\"],\n",
+          "new": "    listed = subprocess.run([\"git\", \"-C\", str(root), \"log\", \"--format=%H %T\", \"HEAD\"],\n"
         }
       ],
       "command": [
         "{python}",
         "-B",
         "{tree}/scripts/test_git_env.py",
-        "Sites.test_review_report_in_history"
+        "Sites.test_commit_ids_history"
       ],
       "expect": {
-        "signature": "^FAIL: test_review_report_in_history \\(",
+        "signature": "^FAIL: test_commit_ids_history \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-test-commit-ids-scratch-uncleared",
+      "breaks": "test_commit_ids.py's scratch git starts with subprocess.run and the inherited environment, so from a hook its init, add and commit land in the caller's repository",
+      "check": "scripts/test_git_env.py Sites.test_test_commit_ids_scratch",
+      "mutations": [
+        {
+          "file": "scripts/test_commit_ids.py",
+          "old": "import shutil\nimport sys\n",
+          "new": "import shutil\nimport subprocess\nimport sys\n"
+        },
+        {
+          "file": "scripts/test_commit_ids.py",
+          "old": "        done = git_env.run([\"git\", \"-c\", \"user.name=fixture\", \"-c\", \"user.email=fixture@example.org\",\n",
+          "new": "        done = subprocess.run([\"git\", \"-c\", \"user.name=fixture\", \"-c\", \"user.email=fixture@example.org\",\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "Sites.test_test_commit_ids_scratch"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_test_commit_ids_scratch \\(",
         "exit": 1
       }
     },
@@ -1406,7 +1433,7 @@
     },
     {
       "id": "tooling-check-predictions-rewordings-uncleared",
-      "breaks": "test_check_predictions.py's Rewordings case starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
+      "breaks": "test_check_predictions.py's run_log_at, which the Rewordings case reads the run log with, starts git with subprocess.run and the inherited environment, so from a hook it reads the caller's repository",
       "check": "scripts/test_git_env.py Sites.test_test_check_predictions_rewordings",
       "mutations": [
         {
@@ -1416,8 +1443,8 @@
         },
         {
           "file": "scripts/test_check_predictions.py",
-          "old": "            found = git_env.run([\"git\", \"-C\", str(REPO_ROOT), \"show\",\n",
-          "new": "            found = subprocess.run([\"git\", \"-C\", str(REPO_ROOT), \"show\",\n"
+          "old": "    found = git_env.run([\"git\", \"-C\", str(root), \"show\", f\"{commit}:{check_predictions.RUN_LOG}\"],\n",
+          "new": "    found = subprocess.run([\"git\", \"-C\", str(root), \"show\", f\"{commit}:{check_predictions.RUN_LOG}\"],\n"
         }
       ],
       "command": [

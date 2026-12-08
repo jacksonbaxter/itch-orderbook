@@ -71,7 +71,9 @@ what is still open, what is still to come, and what no reviewer read (`unread`);
   integer that is none of them; a paragraph that gives no count at all is not refused;
 - commit: a commit named, or one an outcome was checked again at, is not in the history,
   checked only where git has the full history (not in a shallow clone, and not in a tree
-  copied without .git, which it says).
+  copied without .git, which it says). In the history means a commit HEAD reaches, named by
+  its start, or an id of the earlier history that scripts/commit_ids.csv maps to one with the
+  row's tree (scripts/commit_ids.py); an object that merely lies in the object store is not one.
 
 What neither step can check is that the evidence named is the right evidence: that a commit
 named fixed that finding, that a test or fault named holds it, or that a section named gives
@@ -96,6 +98,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import commit_ids  # noqa: E402
 import git_env  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -131,9 +134,10 @@ WHAT_A_REVIEWER_IS = (
     "each problem the file and line, why it is wrong, how to show it fails, and a fix. A finding "
     "is BLOCK (the reviewer would block the merge), FIX (should be fixed, would not block) or NOTE "
     "(worth knowing). Every outcome below was checked in the tree at the commit above, not taken "
-    "from the fixer's report: each commit named is in the history, each test and fault named is "
-    "in the tree, and each docs/NOTES.md section named is there. `scripts/review_report.py check` "
-    "checks them again each time it runs.")
+    "from the fixer's report: each commit named is in the history, or mapped by "
+    "scripts/commit_ids.csv to a commit of it that has the row's tree, each test and fault named "
+    "is in the tree, and each docs/NOTES.md section named is there. `scripts/review_report.py "
+    "check` checks them again each time it runs.")
 OUTCOME_WORDS = (
     "Fixed: changed, with the commit that changed it, and the tests and faults that hold the "
     "fix where there are any. Known limit: left as it is, with the reason in the docs/NOTES.md "
@@ -685,9 +689,13 @@ def history(root):
     return done.returncode == 0 and done.stdout.strip() == "false"
 
 
-def in_history(root, commit):
-    return git_env.run(["git", "-C", str(root), "merge-base", "--is-ancestor", commit, "HEAD"],
-                       capture_output=True, check=False).returncode == 0
+def unresolved(resolver, commit):
+    """Why a commit named does not resolve to one of the history (commit_ids.Resolver), or ""."""
+    try:
+        resolver.resolve(commit)
+    except commit_ids.Unresolved as error:
+        return str(error)
+    return ""
 
 
 def evidence_problems(root, data):
@@ -701,11 +709,21 @@ def evidence_problems(root, data):
     whole = history(root)
     unmerged = {r["id"] for r in data["reviewers"] if r["branch"]}
     problems = []
-    if whole and not in_history(root, data["checked_at"]):
-        problems.append(("commit", "checked_at", f"{data['checked_at']} is not in the history"))
+    resolver = None
+    if whole:
+        try:
+            resolver = commit_ids.Resolver(root)
+        except (commit_ids.MapError, commit_ids.Unresolved) as error:
+            problems.append(("commit", commit_ids.MAP.as_posix(), f"no commit can be resolved: "
+                             f"{error}"))
+            whole = False
+    why = unresolved(resolver, data["checked_at"]) if whole else ""
+    if why:
+        problems.append(("commit", "checked_at", f"{data['checked_at']} {why}"))
     for item in data["rechecked"]:
-        if whole and not in_history(root, item["at"]):
-            problems.append(("commit", "rechecked", f"{item['at']} is not in the history"))
+        why = unresolved(resolver, item["at"]) if whole else ""
+        if why:
+            problems.append(("commit", "rechecked", f"{item['at']} {why}"))
     every = [(f, f["id"], reviewer_of(f) in unmerged) for f in data["findings"]]
     every += [(f, gate_id(f), False) for gate in data["gates"] for f in gate["findings"]]
     for finding, fid, on_a_branch in every:
@@ -732,8 +750,10 @@ def evidence_problems(root, data):
                 problems.append(("notes", fid, f'"{section}" is not a heading of docs/NOTES.md'))
         if whole:
             for commit in finding["commits"]:
-                if not COMMIT.match(commit) or not in_history(root, commit):
-                    problems.append(("commit", fid, f"{commit} is not in the history"))
+                why = unresolved(resolver, commit) if COMMIT.match(commit) else \
+                    "is not a commit id"
+                if why:
+                    problems.append(("commit", fid, f"{commit} {why}"))
     return problems, whole
 
 

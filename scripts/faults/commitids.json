@@ -1,0 +1,533 @@
+{
+  "area": "commitids",
+  "faults": [
+    {
+      "id": "commitids-unresolved-taken",
+      "breaks": "check_commit_ids.py lets an id that resolves neither in the history nor through the map stand where an id stands, in a record field, a results or fixture field, a column, a literal or a file name",
+      "check": "test_commit_ids.py Check.test_an_id_held_where_an_id_stands_that_resolves_nowhere_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            problems.append((\"unresolved\", where, f\"{word} {error}\"))\n            continue\n",
+          "new": "            continue\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_an_id_held_where_an_id_stands_that_resolves_nowhere_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_id_held_where_an_id_stands_that_resolves_nowhere_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-row-commit-unchecked",
+      "breaks": "check_commit_ids.py says nothing of a row whose commit is not in the history of HEAD",
+      "check": "test_commit_ids.py Check.test_a_row_whose_commit_is_not_in_the_history_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            problems.append((\"row-commit\", where, f\"{row.commit} is not in the history of HEAD\"))\n",
+          "new": "            pass\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_row_whose_commit_is_not_in_the_history_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_row_whose_commit_is_not_in_the_history_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-row-tree-unchecked",
+      "breaks": "check_commit_ids.py says nothing of a row whose commit's tree is not the row's tree",
+      "check": "test_commit_ids.py Check.test_a_row_whose_commit_has_another_tree_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        elif resolver.commits[row.commit] != row.tree:\n",
+          "new": "        elif False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_row_whose_commit_has_another_tree_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_row_whose_commit_has_another_tree_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-row-uncited-taken",
+      "breaks": "check_commit_ids.py keeps a row whose cited id no file of the tree holds, so the map can grow by itself",
+      "check": "test_commit_ids.py Check.test_a_row_no_file_cites_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if row.cited_id not in cited:\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_row_no_file_cites_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_row_no_file_cites_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-two-rows-taken",
+      "breaks": "check_commit_ids.py takes a row whose cited id is the start of another row's, so that the shorter form matches two rows",
+      "check": "test_commit_ids.py Check.test_a_cited_form_that_matches_two_rows_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            if other is not row and other.cited_id.startswith(row.cited_id):\n",
+          "new": "            if other is not row and other.cited_id == row.cited_id:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_cited_form_that_matches_two_rows_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_cited_form_that_matches_two_rows_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-row-in-history-taken",
+      "breaks": "check_commit_ids.py takes a row whose cited id is the start of a commit of the history, which would resolve both ways",
+      "check": "test_commit_ids.py Check.test_a_row_that_is_the_start_of_a_commit_of_the_history_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if resolver.in_history(row.cited_id):\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_row_that_is_the_start_of_a_commit_of_the_history_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_row_that_is_the_start_of_a_commit_of_the_history_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-literal-stale-unsaid",
+      "breaks": "check_commit_ids.py says nothing when an entry of LITERALS is found nowhere, so the ids it stood for go unheld",
+      "check": "test_commit_ids.py Check.test_a_literal_no_longer_found_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if not ids:\n",
+          "new": "        if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_literal_no_longer_found_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_literal_no_longer_found_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-stand-in-anywhere",
+      "breaks": "check_commit_ids.py takes a stand-in of EXCEPTIONS in any position, a results file's commit field included, and not only in its own folder",
+      "check": "test_commit_ids.py Check.test_a_stand_in_holds_only_in_its_folder_and_only_while_used",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if excepted and not strict and where.startswith(excepted[0]):\n",
+          "new": "        if excepted:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_stand_in_holds_only_in_its_folder_and_only_while_used"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_stand_in_holds_only_in_its_folder_and_only_while_used ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-no-history-bare-ok",
+      "breaks": "check_commit_ids.py prints a bare ok in a shallow clone or a copy without .git, where it looked for nothing in the history",
+      "check": "test_commit_ids.py Check.test_without_the_whole_history_it_holds_what_needs_none",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "    if state == commit_ids.FULL_HISTORY:\n",
+          "new": "    if True:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_without_the_whole_history_it_holds_what_needs_none"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_without_the_whole_history_it_holds_what_needs_none ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-map-unsorted-taken",
+      "breaks": "commit_ids.py reads a map whose rows are not sorted by cited_id, refusing only a row given twice in a row",
+      "check": "test_commit_ids.py Map.test_an_unsorted_map_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        if rows and fields[0] <= rows[-1].cited_id:\n",
+          "new": "        if rows and fields[0] == rows[-1].cited_id:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Map.test_an_unsorted_map_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_unsorted_map_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-map-malformed-line-taken",
+      "breaks": "commit_ids.py reads any map line of three comma-separated fields as a row, whatever the fields hold",
+      "check": "test_commit_ids.py Map.test_a_malformed_line_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        if len(fields) != 3 or not CITED.match(fields[0]) or not FULL.match(fields[1]) or \\\n                not FULL.match(fields[2]):\n",
+          "new": "        if len(fields) != 3:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Map.test_a_malformed_line_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_malformed_line_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-map-header-taken",
+      "breaks": "commit_ids.py reads a map with any first line but an empty one as its header",
+      "check": "test_commit_ids.py Map.test_a_wrong_header_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "    if lines[0] != HEADER:\n",
+          "new": "    if not lines[0]:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Map.test_a_wrong_header_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_wrong_header_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-store-object-taken",
+      "breaks": "commit_ids.py resolves a word that is in neither the history nor the map to any commit object the store holds, one HEAD does not reach included",
+      "check": "test_commit_ids.py Resolve.test_an_object_in_the_store_that_head_does_not_reach_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        if not rows:\n            raise Unresolved(f\"is not in the history and matches no row of {MAP}\")\n",
+          "new": "        if not rows:\n            stored = git_env.run([\"git\", \"-C\", str(self.root), \"rev-parse\", \"--verify\", \"-q\",\n                                  f\"{word}^{{commit}}\"], capture_output=True, text=True, check=False)\n            if stored.returncode == 0:\n                return stored.stdout.strip()\n            raise Unresolved(f\"is not in the history and matches no row of {MAP}\")\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Resolve.test_an_object_in_the_store_that_head_does_not_reach_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_object_in_the_store_that_head_does_not_reach_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-both-ways-taken",
+      "breaks": "commit_ids.py resolves a word that names a commit of the history and matches a row as well to the commit of the history, saying nothing",
+      "check": "test_commit_ids.py Resolve.test_a_word_that_resolves_both_ways_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        if found and rows:\n",
+          "new": "        if found and rows and False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Resolve.test_a_word_that_resolves_both_ways_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_word_that_resolves_both_ways_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-two-rows-resolved",
+      "breaks": "commit_ids.py resolves a word that matches two rows through the first of them",
+      "check": "test_commit_ids.py Resolve.test_a_word_matching_two_rows_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        if len(rows) > 1:\n",
+          "new": "        if len(rows) > 2:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Resolve.test_a_word_matching_two_rows_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_word_matching_two_rows_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-longer-word-matched",
+      "breaks": "commit_ids.py matches a word to a row whose cited id is the start of the word as well, so a word longer than any form a file cites resolves through that row, a wrong id that merely begins with a row's cited id among them",
+      "check": "test_commit_ids.py Resolve.test_a_word_longer_than_its_rows_form_resolves_nowhere",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "    return [row for row in rows if row.cited_id.startswith(word)]\n",
+          "new": "    return [row for row in rows if row.cited_id.startswith(word) or word.startswith(row.cited_id)]\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Resolve.test_a_word_longer_than_its_rows_form_resolves_nowhere"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_word_longer_than_its_rows_form_resolves_nowhere ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-two-history-commits-resolved",
+      "breaks": "commit_ids.py resolves a word that is the start of two commits of the history to the first of them",
+      "check": "test_commit_ids.py Resolve.test_a_word_that_starts_two_commits_of_the_history_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        if len(found) > 1:\n",
+          "new": "        if len(found) > 2:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Resolve.test_a_word_that_starts_two_commits_of_the_history_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_word_that_starts_two_commits_of_the_history_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-resolver-row-commit-taken",
+      "breaks": "commit_ids.py resolves a word through a row whose commit HEAD does not reach: it drops its test that the row's commit is in the history, and compares trees only for a commit it holds",
+      "check": "test_commit_ids.py Resolve.test_an_object_in_the_store_that_head_does_not_reach_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        if row.commit not in self.commits:\n            raise Unresolved(f\"is not in the history, and {MAP}:{row.line} maps it to \"\n                             f\"{row.commit[:12]}, which is not in the history either\")\n        if self.commits[row.commit] != row.tree:\n",
+          "new": "        if self.commits.get(row.commit, row.tree) != row.tree:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Resolve.test_an_object_in_the_store_that_head_does_not_reach_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_an_object_in_the_store_that_head_does_not_reach_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-resolver-row-tree-taken",
+      "breaks": "commit_ids.py resolves a word through a row whose commit has another tree than the row's: it drops its comparison of the two trees",
+      "check": "test_commit_ids.py Resolve.test_a_row_whose_commit_has_another_tree_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        if self.commits[row.commit] != row.tree:\n            raise Unresolved(f\"is not in the history, and {MAP}:{row.line} maps it to \"\n                             f\"{row.commit[:12]}, whose tree is not the row's {row.tree[:12]}\")\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Resolve.test_a_row_whose_commit_has_another_tree_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_row_whose_commit_has_another_tree_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-map-carriage-return-unsaid",
+      "breaks": "commit_ids.py drops its test for a carriage return in the map, so a map with CRLF line ends is refused only for its header, and not for its line ends",
+      "check": "test_commit_ids.py Map.test_a_carriage_return_or_no_last_line_end_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "    if \"\\r\" in text:\n        raise MapError(f\"{MAP}: a carriage return: line ends are LF only\")\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Map.test_a_carriage_return_or_no_last_line_end_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_carriage_return_or_no_last_line_end_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-map-last-line-end-unsaid",
+      "breaks": "commit_ids.py drops its test that the map's last line ends in LF, so a map without that line end loses its last character and is refused only as a malformed line",
+      "check": "test_commit_ids.py Map.test_a_carriage_return_or_no_last_line_end_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "    if not text.endswith(\"\\n\"):\n        raise MapError(f\"{MAP}: the last line has no line end\")\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Map.test_a_carriage_return_or_no_last_line_end_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_carriage_return_or_no_last_line_end_is_refused ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-missing-map-taken",
+      "breaks": "check_commit_ids.py reads a tree without scripts/commit_ids.csv as one with an empty map, so the missing map is not named, and shows only through the ids it leaves unresolved",
+      "check": "test_commit_ids.py Check.test_the_map_out_of_its_form_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if not (root / commit_ids.MAP).is_file():\n            raise commit_ids.MapError(f\"{commit_ids.MAP}: there is no map\")\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_the_map_out_of_its_form_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_map_out_of_its_form_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-unused-exception-unsaid",
+      "breaks": "check_commit_ids.py says nothing of an entry of EXCEPTIONS that no position of its folder holds, so a stand-in no longer used stays listed",
+      "check": "test_commit_ids.py Check.test_a_stand_in_holds_only_in_its_folder_and_only_while_used",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            problems.append((\"exception\", word, f\"EXCEPTIONS lists it for {folder}, and no \"\n                             \"position there holds it: take it out\"))\n",
+          "new": "            pass\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_stand_in_holds_only_in_its_folder_and_only_while_used"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_stand_in_holds_only_in_its_folder_and_only_while_used ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-no-history-two-rows-taken",
+      "breaks": "check_commit_ids.py, in a shallow clone or a copy without .git, takes a word held where an id stands that is the start of two rows' cited ids",
+      "check": "test_commit_ids.py Check.test_without_the_whole_history_a_word_matching_two_rows_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            if len(many) > 1:\n",
+          "new": "            if len(many) > 2:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_without_the_whole_history_a_word_matching_two_rows_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_without_the_whole_history_a_word_matching_two_rows_fails ",
+        "exit": 1
+      }
+    }
+  ]
+}

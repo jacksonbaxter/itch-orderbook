@@ -3,7 +3,9 @@
 other): the counts are the rows, an unknown outcome or severity is refused, an open finding
 cannot be rendered as complete, evidence not in the tree is refused, and the committed file is a
 fresh render whose evidence is in the tree; and every fault that plants a figure in the record's
-sentences is still caught as the record stands. Scratch goes under build/.
+sentences is still caught as the record stands; and the commits named resolve through
+scripts/commit_ids.py (TheHistory). Scratch goes under build/, and TheHistory's scratch
+repositories in the system temp folder (test_commit_ids.Scratch).
 
     python3 -B scripts/test_review_report.py
 """
@@ -13,6 +15,7 @@ import copy
 import io
 import json
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -22,8 +25,10 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import commit_ids  # noqa: E402
 import fault_matrix  # noqa: E402
 import review_report  # noqa: E402
+import test_commit_ids  # noqa: E402
 
 REPO_ROOT = review_report.REPO_ROOT
 SCRATCH = REPO_ROOT / "build"
@@ -596,6 +601,79 @@ class ReviewReport(unittest.TestCase):
         self.assertEqual(self.run_step("write")[0], 0)
         self.assertEqual(self.run_step("check")[0], 0)
         self.assertIn("r1's fixes not merged yet", self.out.read_text(encoding="utf-8"))
+
+
+class TheHistory(unittest.TestCase):
+    """check's commits on a scratch history of their own, outside every checkout: each commit
+    named resolves through scripts/commit_ids.py, in the history of HEAD or through the map,
+    never as an object that merely lies in the store; without the whole history none is looked
+    for, and the check says so."""
+
+    def setUp(self):
+        self.scratch = test_commit_ids.Scratch(self)
+        self.root = self.scratch.repo()
+        self.first = self.scratch.commit(self.root, {"docs/NOTES.md": "# Notes\n"})
+        self.head = self.scratch.commit(self.root, {"docs/NOTES.md": "# Notes, again\n"})
+        self.old = test_commit_ids.earlier(self.first)[:7]
+        self.data = copy.deepcopy(DATA)
+        self.data["checked_at"] = self.head[:7]
+        self.data["rechecked"] = [{"what": "r1-1", "at": self.old}]
+        for item in self.data["findings"] + self.data["gates"][0]["findings"]:
+            item["commits"] = [self.old] if item["commits"] else []
+            item["faults"], item["tests"], item["notes"] = [], [], []
+
+    def mapped(self, *rows):
+        (self.root / commit_ids.MAP).parent.mkdir(exist_ok=True)
+        (self.root / commit_ids.MAP).write_text(test_commit_ids.map_text(*rows), encoding="utf-8")
+
+    def commit_problems(self, root=None):
+        problems, whole = review_report.evidence_problems(root or self.root, self.data)
+        return [problem for problem in problems if problem[0] == "commit"], whole
+
+    def test_an_id_of_the_earlier_history_resolves_through_its_row(self):
+        self.mapped((self.old, self.first, self.scratch.tree(self.root, self.first)))
+        self.assertEqual(self.commit_problems(), ([], True))
+
+    def test_a_word_longer_than_its_rows_form_is_refused(self):
+        # A wrong id that merely begins with a row's cited id resolves nowhere.
+        longer = test_commit_ids.earlier(self.first)[:12]
+        self.data["checked_at"] = longer
+        self.mapped((self.old, self.first, self.scratch.tree(self.root, self.first)))
+        self.assertEqual(self.commit_problems(), ([
+            ("commit", "checked_at", f"{longer} is not in the history and matches no row of "
+             f"{commit_ids.MAP}")], True))
+
+    def test_an_id_that_resolves_nowhere_is_refused(self):
+        self.mapped()
+        problems, whole = self.commit_problems()
+        self.assertTrue(whole)
+        self.assertIn(("commit", "rechecked", f"{self.old} is not in the history and matches no "
+                       f"row of {commit_ids.MAP}"), problems)
+        self.assertIn(("commit", "r1-1", f"{self.old} is not in the history and matches no row of "
+                       f"{commit_ids.MAP}"), problems)
+        self.assertIn(("commit", "reader 1", f"{self.old} is not in the history and matches no row "
+                       f"of {commit_ids.MAP}"), problems)
+
+    def test_a_row_whose_commit_has_another_tree_is_refused(self):
+        self.mapped((self.old, self.first, self.scratch.tree(self.root, self.head)))
+        self.assertIn("whose tree is not the row's", self.commit_problems()[0][0][2])
+
+    def test_a_commit_in_the_store_but_not_the_history_is_refused(self):
+        stray = self.scratch.stray(self.root)
+        self.data["checked_at"] = stray[:7]
+        self.mapped((self.old, self.first, self.scratch.tree(self.root, self.first)))
+        self.assertEqual(self.commit_problems()[0], [
+            ("commit", "checked_at", f"{stray[:7]} is not in the history and matches no row of "
+             f"{commit_ids.MAP}")])
+
+    def test_without_the_whole_history_no_commit_is_looked_for(self):
+        self.mapped()
+        self.scratch.commit(self.root)
+        copied = self.scratch.root / "copy"
+        shutil.copytree(self.root, copied, ignore=shutil.ignore_patterns(".git"))
+        for root in (self.scratch.shallow_clone(self.root), copied):
+            with self.subTest(root=root.name):
+                self.assertEqual(self.commit_problems(root), ([], False))
 
 
 # Each gate's checkers' counts and their findings not listed, as each checker's report

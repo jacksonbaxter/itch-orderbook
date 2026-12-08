@@ -203,8 +203,9 @@ PYTHON_SITES = {
         "as_tables_report_git", ["-C {target} rev-parse --short=12 HEAD"]),
     ("scripts/review_report.py", "history"): (
         "review_report_history", ["-C {target} rev-parse --is-shallow-repository"]),
-    ("scripts/review_report.py", "in_history"): (
-        "review_report_in_history", ["-C {target} merge-base --is-ancestor"]),
+    ("scripts/commit_ids.py", "history"): (
+        "commit_ids_history",
+        ["-C {target} rev-parse --is-shallow-repository", "-C {target} log --format=%H %T HEAD"]),
     ("scripts/demo.py", "git_commit"): (
         "demo_git_commit",
         ["-C {target} rev-parse --short=12 HEAD",
@@ -225,12 +226,13 @@ PYTHON_SITES = {
     ("scripts/test_check_predictions.py", "History.git"): (
         "test_check_predictions_history",
         ["-c user.email=fixture@example.org -c commit.gpgsign=false"]),
-    # The inner test skips without the checkout's history, which the target does not hold, so
-    # this run gives the same result with the variables and without: it is told apart only by
-    # what the stand-in recorded, the `git show` started, and with which variables.
-    ("scripts/test_check_predictions.py",
-     "Rewordings.test_the_entries_are_the_rewording_commits_changes.log"): (
+    # The inner test reads the run log at each rewording commit, resolved through the map: it
+    # runs in a target of its own (Target.make_rewordings), whose history and map hold them.
+    ("scripts/test_check_predictions.py", "run_log_at"): (
         "test_check_predictions_rewordings", ["-C {target} show"]),
+    ("scripts/test_commit_ids.py", "Scratch.git"): (
+        "test_commit_ids_scratch",
+        ["-c user.email=fixture@example.org -c commit.gpgsign=false -c init.defaultBranch=main"]),
 }
 # The shell scripts that source scripts/git_env.sh, by the run in Sites that drives each and
 # what each must start; and the CMake file that includes the helper.
@@ -258,7 +260,13 @@ UNITTEST_SITES = {
         "scripts/test_check_predictions.py",
         "Rewordings.test_the_entries_are_the_rewording_commits_changes",
         "Rewordings.test_the_entries_are_the_rewording_commits_changes"),
+    "test_commit_ids_scratch": (
+        "scripts/test_commit_ids.py", "Resolve",
+        "Resolve.test_a_word_of_the_history_resolves_by_its_start"),
 }
+# The test files run in a target of their own, by the name of their run; the rest run in the
+# Python target.
+UNITTEST_TARGETS = {"test_check_predictions_rewordings": "build_rewordings"}
 # What a place that stops for want of the list exits with, where it is more than non-zero.
 STOP_CODES = {"fault_matrix_command_environment": 2}
 
@@ -1769,6 +1777,7 @@ class Target:
     """The scratch copies the places run in, each with a git history of its own."""
 
     python = None
+    rewordings = None
     shell = None
     check = None
     no_helper = None
@@ -1778,6 +1787,11 @@ class Target:
     def build_python(cls):
         with cls.lock:
             return cls.python or cls.make_python()
+
+    @classmethod
+    def build_rewordings(cls):
+        with cls.lock:
+            return cls.rewordings or cls.make_rewordings()
 
     @classmethod
     def build_shell(cls):
@@ -1815,6 +1829,49 @@ class Target:
                                                      "HEAD").strip(),
                                 own_git("-C", str(root), "rev-parse", "--short", "HEAD").strip())
         return cls.python
+
+    @classmethod
+    def make_rewordings(cls):
+        """The target of the Rewordings case: a history in which a log is reworded at each of
+        Rewordings.STEPS, those ids of the earlier history mapped to its commits by its own
+        scripts/commit_ids.csv, and its scripts/run_log_rewordings.json listing what each step
+        changed, so that the case passes there by reading the log at every step."""
+        source = (REPO_ROOT / "scripts" / "test_check_predictions.py").read_text(encoding="utf-8")
+        steps = next(ast.literal_eval(node.value) for node in ast.walk(ast.parse(source))
+                     if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "STEPS")
+        root = Scratch.ensure().root / "target-rewordings"
+        root.mkdir()
+        copy_tree(REPO_ROOT, root, ["scripts"])
+        (root / "results").mkdir()
+        (root / ".gitignore").write_text("/build/\n__pycache__/\n", encoding="utf-8")
+        own_git("init", "-q", str(root))
+        log = ["# Run log", "", "| Run | Outcome |", "|---|---|"] + [
+            f"| P-{number} | as it was |" for number in range(len(steps))]
+        rows, changed = {}, {}
+
+        def commit(number):
+            (root / "results" / "run_log.md").write_text("\n".join(log) + "\n", encoding="utf-8")
+            (root / "results" / "step.txt").write_text(f"{number}\n", encoding="utf-8")
+            return commit_all(root, f"step {number}")
+
+        def digest(line):
+            return hashlib.sha256(line.encode("utf-8")).hexdigest()
+
+        for number, (before, after) in enumerate(steps):
+            rows[before] = commit(2 * number)
+            line = log[4 + number]
+            log[4 + number] = f"| P-{number} | reworded |"
+            changed[digest(line)] = digest(log[4 + number])
+            rows[after] = commit(2 * number + 1)
+        (root / "scripts" / "run_log_rewordings.json").write_text(
+            json.dumps({"lines": changed}), encoding="utf-8")
+        (root / "scripts" / "commit_ids.csv").write_text("".join(
+            f"{line}\n" for line in ["cited_id,commit,tree"] + [
+                f"{cited},{commit},{own_git('-C', str(root), 'rev-parse', commit + '^{tree}').strip()}"
+                for cited, commit in sorted(rows.items())]), encoding="utf-8")
+        head = commit_all(root, "the target's map")
+        cls.rewordings = TargetInfo(root, head, "", "")
+        return cls.rewordings
 
     @classmethod
     def make_shell(cls):
@@ -1885,9 +1942,10 @@ SNIPPETS = {
         lambda t: ["", t.short12], []),
     "review_report_history": (
         "import review_report\nresult(review_report.history(root))\n", lambda t: True, []),
-    "review_report_in_history": (
-        "import review_report\nresult(review_report.in_history(root, sys.argv[2]))\n",
-        lambda t: True, [lambda t: t.head]),
+    "commit_ids_history": (
+        "import commit_ids\nstate, commits = commit_ids.history(root)\n"
+        "result([state, sorted(commits)])\n",
+        lambda t: ["full", [t.head]], []),
     "demo_git_commit": (
         "import demo\nresult(demo.git_commit(root))\n", lambda t: f"{t.short12} (clean)", []),
     "wasm_bench_the_engine": (
@@ -1998,7 +2056,7 @@ class Sites(unittest.TestCase):
         self.expect_stopped(self.failing(name, argv, target.root), code=STOP_CODES.get(name))
 
     def check_unittest(self, name):
-        target = Target.build_python()
+        target = getattr(Target, UNITTEST_TARGETS.get(name, "build_python"))()
         script, cases, _ = UNITTEST_SITES[name]
         runs = self.labelled(name, [sys.executable, "-B", str(target.root / script), cases],
                              target.root)
@@ -2009,7 +2067,7 @@ class Sites(unittest.TestCase):
                           pieces=pieces_of(name), target=target.root)
 
     def check_unittest_fails_closed(self, name):
-        target = Target.build_python()
+        target = getattr(Target, UNITTEST_TARGETS.get(name, "build_python"))()
         script, _, case = UNITTEST_SITES[name]
         self.expect_stopped(self.failing(name, [sys.executable, "-B", str(target.root / script),
                                                 case], target.root))
@@ -2141,7 +2199,8 @@ class Sites(unittest.TestCase):
         runs = in_parallel([lambda label=label: self.check_sh_run(label)
                             for label in ("none", *SET_LABELS)])
         # A launcher starts no git of its own: its children's records show its clearing.
-        self.expect_clean(runs, [0, ["python3", "python3"]], started=False)
+        # The gates stage starts three: gates.py, test_gates.py and check_commit_ids.py.
+        self.expect_clean(runs, [0, ["python3", "python3", "python3"]], started=False)
 
     def test_check_sh_fails_closed(self):
         results = in_parallel([lambda mode=mode: (mode, self.check_sh_run("dir-tree", mode))

@@ -15,7 +15,10 @@ also precede the run itself: the prediction's first commit is an ancestor of (or
 commit the result's `- commit:` field says it measured, and was committed no later than the
 start time its `run_id` carries, and before it, to the second, when the file names no measured
 commit, since then the times alone give the order. A result that gives neither is refused, and so is a measured commit
-the history does not hold. Each result's `run_id` is a Run cell of results/run_log.md's table,
+the history does not hold. The history is what HEAD reaches: a measured commit is the one commit
+of it that the id is the start of, or the one an id of the earlier history maps to in
+scripts/commit_ids.csv, with the row's tree (scripts/commit_ids.py); an object that merely lies in
+the object store is not in it. Each result's `run_id` is a Run cell of results/run_log.md's table,
 exactly. results/run_log.md gets a row for every run, failed ones included, and only ever
 grows. The one change to its earlier lines it allows is one listed in
 scripts/run_log_rewordings.json, by the sha256 of the line as it was and as it became: on
@@ -46,6 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import commit_ids  # noqa: E402
 import git_env  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -104,16 +108,40 @@ def first_commit_of_file(root, path, identifier):
     return None
 
 
-def check_run_order(root, commit, relative, measured, run_id):
+class MeasuredCommits:
+    """The commits results files say they measured, resolved through commit_ids.Resolver: the
+    map and the history of HEAD are read once, at the first, for one run of the checks."""
+
+    def __init__(self, root):
+        self.root = root
+        self.resolver = None
+        self.error = None
+
+    def resolve(self, measured):
+        """(the full id, "") or (None, why it does not resolve)."""
+        if self.resolver is None and self.error is None:
+            try:
+                self.resolver = commit_ids.Resolver(self.root)
+            except (commit_ids.MapError, commit_ids.Unresolved) as error:
+                self.error = f"cannot be resolved: {error}"
+        if self.error is not None:
+            return None, self.error
+        try:
+            return self.resolver.resolve(measured), ""
+        except commit_ids.Unresolved as error:
+            return None, str(error)
+
+
+def check_run_order(root, commit, relative, measured, run_id, measured_commits=None):
     """The prediction's first commit precedes the run: it is in the tree the run measured, and
     it was committed before the run began."""
     if measured is None and RUN_START.match(run_id or "") is None:
         yield ("run-unplaced", relative, "the file gives neither the commit it measured nor a "
                "run_id with its start time, so nothing shows the prediction came first")
     if measured is not None:
-        resolved = git(root, "rev-parse", "--verify", "-q", f"{measured}^{{commit}}")
+        resolved, why = (measured_commits or MeasuredCommits(root)).resolve(measured)
         if resolved is None:
-            yield "measured-commit-unknown", relative, f"{measured} is not in the history"
+            yield "measured-commit-unknown", relative, f"{measured} {why}"
         elif git(root, "merge-base", "--is-ancestor", commit, resolved.strip()) is None:
             yield ("prediction-after-run", relative,
                    f"{commit[:10]} is not in the tree the run measured, {measured}")
@@ -131,7 +159,8 @@ def check_run_order(root, commit, relative, measured, run_id):
                    f"the run began, {started[1]}")
 
 
-def check_history(root, identifier, result_path, known, measured=None, run_id=None, run=True):
+def check_history(root, identifier, result_path, known, measured=None, run_id=None, run=True,
+                  measured_commits=None):
     commit, original = first_commit_of_block(root, identifier)
     if commit is None:
         yield "prediction-uncommitted", identifier, "it is not in any commit"
@@ -139,7 +168,7 @@ def check_history(root, identifier, result_path, known, measured=None, run_id=No
     if original != known[identifier]:
         yield "prediction-edited", identifier, f"differs from what {commit[:10]} wrote"
     if run:
-        yield from check_run_order(root, commit, result_path, measured, run_id)
+        yield from check_run_order(root, commit, result_path, measured, run_id, measured_commits)
     result_commit = first_commit_of_file(root, result_path, identifier)
     if result_commit is None:
         return
@@ -245,7 +274,7 @@ def logged_runs(log_text):
     return runs
 
 
-def check_result(root, path, known, log_text, use_git):
+def check_result(root, path, known, log_text, use_git, measured_commits=None):
     """log_text is None for a result summed from others, which names no run."""
     relative = path.relative_to(root).as_posix()
     text = path.read_text(encoding="utf-8")
@@ -264,7 +293,7 @@ def check_result(root, path, known, log_text, use_git):
         measured = MEASURED.search(text)
         yield from check_history(root, identifier, relative, known,
                                  measured[1] if measured else None, run_id,
-                                 run=log_text is not None)
+                                 run=log_text is not None, measured_commits=measured_commits)
 
 
 def find_violations(root, use_git):
@@ -272,13 +301,14 @@ def find_violations(root, use_git):
     known = blocks(predictions.read_text(encoding="utf-8")) if predictions.is_file() else {}
     log_text = (root / RUN_LOG).read_text(encoding="utf-8") if (root / RUN_LOG).is_file() else ""
     violations = []
+    measured_commits = MeasuredCommits(root)
     for pattern in RESULT_PATTERNS:
         for path in sorted((root / "results").glob(pattern)):
-            violations.extend(check_result(root, path, known, log_text, use_git))
+            violations.extend(check_result(root, path, known, log_text, use_git, measured_commits))
     for name in SUMMED:
         path = root / "results" / name
         if path.is_file():
-            violations.extend(check_result(root, path, known, None, use_git))
+            violations.extend(check_result(root, path, known, None, use_git, measured_commits))
     if use_git:
         violations.extend(check_log_history(root))
     return violations
