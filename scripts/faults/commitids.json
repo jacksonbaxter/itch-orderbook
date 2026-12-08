@@ -580,7 +580,7 @@
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
-          "old": "                    if not (match[1].startswith(\" \") and commit_ids.id_value(match[1][1:])):\n",
+          "old": "                    if not (match[2].startswith(\" \") and commit_ids.id_value(match[2][1:], form)):\n",
           "new": "                    if False:\n"
         }
       ],
@@ -602,7 +602,7 @@
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
-          "old": "                if not commit_ids.id_value(value):\n",
+          "old": "                if not commit_ids.id_value(value, commit_ids.MEMBER_VALUE):\n",
           "new": "                if False:\n"
         }
       ],
@@ -624,7 +624,7 @@
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
-          "old": "                if cell not in (\"\", \"unknown\", \"`unknown`\") and not commit_ids.id_value(cell):\n",
+          "old": "                if cell not in others and not commit_ids.id_value(cell, form):\n",
           "new": "                if False:\n"
         }
       ],
@@ -663,13 +663,13 @@
     },
     {
       "id": "commitids-value-of-41-digits-taken",
-      "breaks": "commit_ids.py's ID_VALUE takes an id of up to 41 hex digits, outside backticks, as the value where an id stands, so a results file's, a \"commit\" member's or a cell's id with one digit too many fails nothing there",
+      "breaks": "commit_ids.py's FIELD_VALUE takes an id of up to 41 hex digits as the value of a `- commit:` line, so a results file's or fixture's id with one digit too many fails nothing there",
       "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
       "mutations": [
         {
           "file": "scripts/commit_ids.py",
-          "old": "ID_VALUE = re.compile(r\"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*)\"\n",
-          "new": "ID_VALUE = re.compile(r\"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,41}(?:, [0-9a-f]{7,40})*)\"\n"
+          "old": "FIELD_VALUE = re.compile(r\"[0-9a-f]{7,40}(?: \\([^\\n]*\\)|, [a-z]*[g-z][^\\n]*)?\\Z\")\n",
+          "new": "FIELD_VALUE = re.compile(r\"[0-9a-f]{7,41}(?: \\([^\\n]*\\)|, [a-z]*[g-z][^\\n]*)?\\Z\")\n"
         }
       ],
       "command": [
@@ -685,13 +685,13 @@
     },
     {
       "id": "commitids-value-in-capitals-taken",
-      "breaks": "commit_ids.py reads the value where an id stands without regard to case, so a results file's, a \"commit\" member's or a cell's id in capitals fails nothing there",
+      "breaks": "commit_ids.py's id_value ignores case, so an id in capitals, which no resolver reads, passes as the value of a `- commit:` line, a \"commit\" member or a cell",
       "check": "test_commit_ids.py Check.test_a_value_that_is_not_an_id_fails_where_an_id_stands",
       "mutations": [
         {
           "file": "scripts/commit_ids.py",
-          "old": "    return isinstance(value, str) and ID_VALUE.match(value) is not None\n",
-          "new": "    return isinstance(value, str) and re.match(ID_VALUE.pattern, value, re.IGNORECASE) is not None\n"
+          "old": "    return isinstance(value, str) and form.match(value) is not None\n",
+          "new": "    return isinstance(value, str) and re.match(form.pattern, value, re.IGNORECASE) is not None\n"
         }
       ],
       "command": [
@@ -746,6 +746,160 @@
       ],
       "expect": {
         "signature": "^FAIL: test_a_row_cited_only_by_an_untracked_file_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-field-wider-form-taken",
+      "breaks": "check_commit_ids.py holds a `- commit:` line to a results cell's form, so a field of ids separated by \", \" or of one id in backticks, of which check_predictions.py reads the first or none, passes",
+      "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                                  else (commit_ids.FIELD_VALUE, FIELD_FORM))\n",
+          "new": "                                  else (commit_ids.CELL_VALUE, FIELD_FORM))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_form_wider_than_its_kind_reads_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_form_wider_than_its_kind_reads_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-near-miss-field-taken",
+      "breaks": "check_commit_ids.py passes a line that names a commit as the field does in another spelling (`- COMMIT:`, `* commit:`, `- commit id:`), and holds its id as no field",
+      "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                if match is None and NEAR_FIELD.match(line):\n",
+          "new": "                if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_form_wider_than_its_kind_reads_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_form_wider_than_its_kind_reads_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-commits-outside-summed-taken",
+      "breaks": "check_commit_ids.py takes `- Commits:` in any results file or fixture, not only in the summed results/oracle_sessions.md, the one file whose `- Commits:` check_predictions.py reads",
+      "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                elif summed and relative not in SUMMED:\n",
+          "new": "                elif False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_form_wider_than_its_kind_reads_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_form_wider_than_its_kind_reads_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-member-wider-form-taken",
+      "breaks": "check_commit_ids.py holds a \"commit\" member to a results cell's form, so a member of ids separated by \", \" or of one id in backticks passes",
+      "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                if not commit_ids.id_value(value, commit_ids.MEMBER_VALUE):\n",
+          "new": "                if not commit_ids.id_value(value, commit_ids.CELL_VALUE):\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_form_wider_than_its_kind_reads_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_form_wider_than_its_kind_reads_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-page-cell-wider-form-taken",
+      "breaks": "check_commit_ids.py holds a Commit cell of RESULTS.md to a results file's cell form, so a bare id, which scripts/results_table.py never writes there, passes",
+      "check": "test_commit_ids.py Check.test_a_form_wider_than_its_kind_reads_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            form, name, others = ((commit_ids.PAGE_CELL_VALUE, PAGE_CELL_FORM, (\"`unknown`\",))\n",
+          "new": "            form, name, others = ((commit_ids.CELL_VALUE, PAGE_CELL_FORM, (\"`unknown`\",))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_form_wider_than_its_kind_reads_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_form_wider_than_its_kind_reads_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-unknown-and-empty-cells-refused",
+      "breaks": "check_commit_ids.py refuses an empty Commit cell of results/*.md (a totals row) and unknown (a run that never recorded its commit), so the tree's own results/run_log.md and results/oracle_sessions.md fail",
+      "check": "test_commit_ids.py Check.test_a_tree_without_the_field_holds_nothing_there_and_the_two_non_ids_pass",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "                                  if page else (commit_ids.CELL_VALUE, CELL_FORM, (\"\", \"unknown\")))\n",
+          "new": "                                  if page else (commit_ids.CELL_VALUE, CELL_FORM, ()))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_tree_without_the_field_holds_nothing_there_and_the_two_non_ids_pass"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_tree_without_the_field_holds_nothing_there_and_the_two_non_ids_pass ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-unreadable-file-dropped",
+      "breaks": "check_commit_ids.py drops a file of positions that holds a NUL byte or is not UTF-8, unseen with its ids",
+      "check": "test_commit_ids.py Check.test_a_file_of_positions_that_cannot_be_read_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "            if text is None:\n                unreadable.append(",
+          "new": "            if False:\n                unreadable.append("
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_file_of_positions_that_cannot_be_read_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_file_of_positions_that_cannot_be_read_fails ",
         "exit": 1
       }
     }

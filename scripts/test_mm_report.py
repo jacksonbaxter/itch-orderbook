@@ -401,7 +401,7 @@ class Run(unittest.TestCase):
         shutil.copytree(REPO_ROOT / "results", self.root / "results")
         (self.root / OUT).unlink(missing_ok=True)  # Each test's run writes its own.
         (self.root / "scripts").mkdir()
-        for name in ("mm_evaluation.json", "check_predictions.py", "git_env.py",
+        for name in ("mm_evaluation.json", "check_predictions.py", "commit_ids.py", "git_env.py",
                      "oracle_report.py"):
             shutil.copy(REPO_ROOT / "scripts" / name, self.root / "scripts" / name)
         self.raw = self.root / "raw"

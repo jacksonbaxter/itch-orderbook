@@ -17,8 +17,9 @@ that history and has the row's tree, and not both):
   reviewers[].commits, findings[].commits, gates[].at and gates[].findings[].commits. The first,
   the second and the two lists of findings' commits are what review_report.py check resolves;
   reviewers[].commits and gates[].at are held here alone.
-- field: each `- Commit:`, `- commit:` or `- Commits:` line of a results file (results/*.md,
-  which check_predictions.py resolves for its files) and of a test fixture (tests/fixtures/).
+- field: each `- Commit:` or `- commit:` line of a results file (results/*.md, which
+  check_predictions.py resolves for its files) and of a test fixture (tests/fixtures/), and the
+  `- Commits:` line of a summed results file (results/oracle_sessions.md).
 - json: each "commit" member of docs/numbers.json and of the JSON fixtures under tests/fixtures/.
 - column: each cell of a table column headed Commit, Commits or Commits read, in RESULTS.md and
   results/*.md: the generated pages and results/run_log.md. results/predictions.md has no such
@@ -29,17 +30,27 @@ that history and has the row's tree, and not both):
   test_demo.py. Each must still be found, or its entry is stale.
 - file name: a path of the tree with such a word in it (none today).
 
-In each of these positions the whole value must be an id, and anything else fails, naming the
-value (malformed): a record field holds exactly one id of 7 to 40 lowercase hex digits; a
-field, a "commit" member or a column's cell holds commit_ids.ID_VALUE, one id or ids separated by
-", ", or one id in backticks, then nothing, a parenthesis that ends the value, or ", " and prose;
-a literal holds one id, or ids each in quotes inside parentheses and commas. So an id with a digit
-too many, a letter or _ after it, or capitals fails where it stands, and the count of ids held
-cannot fall in silence. A file or record without the field has no position there: the field is
-the line `- commit:` (or `- Commit:`, `- Commits:`), the member "commit" or the column's heading,
-and where it is absent nothing is held. In a Commit column, an empty cell (a totals row) and
-`unknown` (a run that never recorded its commit) are the two values that are not ids. A JSON
-file of these positions that does not parse fails (json).
+In each of these positions the whole value must be an id, in the form that kind of position
+uses in the tree and its reader reads, no wider, and anything else fails, naming the value
+(malformed): a record field holds exactly one id of 7 to 40 lowercase hex digits; a `- commit:`
+or `- Commit:` field holds one id, which check_predictions.py reads and orders, then nothing, a
+parenthesis that ends the value, or ", " and prose (commit_ids.FIELD_VALUE); the summed file's
+`- Commits:` holds ids separated by ", ", or none, each read and ordered (SUMMED_VALUE); a
+"commit" member holds one id, then nothing or a parenthesis (MEMBER_VALUE); a cell of
+results/*.md holds one id in backticks, or ids separated by ", " then nothing or a parenthesis
+(CELL_VALUE), and a cell of RESULTS.md ids each in backticks (PAGE_CELL_VALUE); a literal holds
+one id, or ids each in quotes inside parentheses and commas. So an id with a digit too many, a
+letter or _ after it, capitals, a second id or backticks in a field fails where it stands, and
+the count of ids held cannot fall in silence. A further id in the prose after a field's ", " is
+held as a word of the field: it must resolve, but nothing orders it. A `- Commits:` line outside
+the summed file fails, and so does any other line that names a commit as a field does (`- COMMIT:`,
+`* commit:`, `- commit id:`), so that no near-miss stands for the field unseen. A file or record
+without the field has no position there: the field is the line, the member "commit" or the
+column's heading, and where it is absent nothing is held. In a Commit column of results/*.md, an
+empty cell (a totals row) and unknown (a run that never recorded its commit) are the values
+that are not ids, and `unknown` in RESULTS.md. A JSON file of these positions that does not
+parse fails (json), and a file of positions that holds a NUL byte or is not UTF-8 fails
+(unreadable), never dropped unseen.
 
 EXCEPTIONS lists the stand-ins that fixtures write where a record has its commit, which no
 history holds; each holds only in its own folder, and each must still be used.
@@ -95,7 +106,12 @@ import gates  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORD = re.compile(r"(?<![0-9A-Za-z_])[0-9a-f]{7,40}(?![0-9A-Za-z_])")
-FIELD = re.compile(r"^- [Cc]ommits?:(.*)$")
+FIELD = re.compile(r"^- (commit|Commit|Commits):(.*)$")
+# A line that names a commit as a field does, in any other spelling (`- COMMIT:`, `* commit:`,
+# `- commit id:`): it fails, so that no near-miss stands for the field unseen.
+NEAR_FIELD = re.compile(r"^[ \t]*[-*+][ \t]*[^\w\n]*commits?\b[^:\n]{0,20}:", re.IGNORECASE)
+# The summed results files, whose `- Commits:` line lists the commits of the files they sum.
+SUMMED = ("results/oracle_sessions.md",)
 COLUMN_HEADS = ("Commit", "Commits", "Commits read")
 # (file, pattern, what it is): each match's first group holds ids a script, test or fault uses.
 LITERALS = (
@@ -119,13 +135,34 @@ EXCEPTIONS = {
 }
 
 
-def text_files(root):
-    """(relative path, text) of each text file of the tree, as gates.py walks it, the map left out."""
+def position_file(relative):
+    """Whether a file of this path holds positions: a results file, a fixture, docs/numbers.json,
+    RESULTS.md, the record or a file of LITERALS."""
+    return ((relative.startswith("results/") and relative.endswith(".md"))
+            or (relative.startswith("tests/fixtures/") and relative.endswith((".md", ".json")))
+            or relative in ("docs/numbers.json", "RESULTS.md", "scripts/final_review.json")
+            or relative in {entry[0] for entry in LITERALS})
+
+
+def text_files(root, unreadable):
+    """(relative path, text) of each text file of the tree, as gates.py walks it, the map left out.
+    A file of positions that holds a NUL byte or is not UTF-8 goes to unreadable, and is never
+    dropped unseen."""
     for path in gates.walk(root):
         relative = path.relative_to(root).as_posix()
         if relative == commit_ids.MAP.as_posix():
             continue
-        text = gates.read_text(path)
+        if position_file(relative):
+            data = path.read_bytes()
+            try:
+                text = None if b"\0" in data else data.decode("utf-8")
+            except UnicodeDecodeError:
+                text = None
+            if text is None:
+                unreadable.append(("unreadable", relative, "holds a NUL byte or is not UTF-8, so "
+                                   "its ids cannot be read"))
+        else:
+            text = gates.read_text(path)
         if text is not None:
             yield relative, text
 
@@ -203,9 +240,18 @@ def column_cells(text):
                 yield number, cells[index]
 
 
-def not_an_id(where, value):
-    return ("malformed", where, f"{value!r} is not an id of 7 to 40 lowercase hex digits, or ids "
-            "separated by \", \", with nothing after them but a parenthesis or \", \" and prose")
+def not_an_id(where, value, form):
+    return ("malformed", where, f"{value!r} is not {form}")
+
+
+# What each kind of position holds, as not_an_id names it.
+FIELD_FORM = ("one id of 7 to 40 lowercase hex digits, with nothing after it but a parenthesis "
+              "or \", \" and prose")
+SUMMED_FORM = "ids of 7 to 40 lowercase hex digits separated by \", \", or none"
+MEMBER_FORM = "one id of 7 to 40 lowercase hex digits, with nothing after it but a parenthesis"
+CELL_FORM = ("one id of 7 to 40 lowercase hex digits in backticks, or ids separated by \", \" "
+             "with nothing after them but a parenthesis, or unknown")
+PAGE_CELL_FORM = "ids of 7 to 40 lowercase hex digits each in backticks, or `unknown`"
 
 
 def positions(root, files, malformed):
@@ -219,10 +265,21 @@ def positions(root, files, malformed):
         if results or (fixture and relative.endswith(".md")):
             for number, line in enumerate(text.split("\n"), 1):
                 match = FIELD.match(line)
+                summed = match is not None and match[1] == "Commits"
+                if match is None and NEAR_FIELD.match(line):
+                    malformed.append(("malformed", f"{relative}:{number}", f"{line!r} is no "
+                                      "`- commit:`, `- Commit:` or summed `- Commits:` field, but "
+                                      "names a commit as one does"))
+                elif summed and relative not in SUMMED:
+                    malformed.append(("malformed", f"{relative}:{number}", "`- Commits:` stands "
+                                      "only in a summed results file: " + ", ".join(SUMMED)))
+                elif match:
+                    form, name = ((commit_ids.SUMMED_VALUE, SUMMED_FORM) if summed
+                                  else (commit_ids.FIELD_VALUE, FIELD_FORM))
+                    if not (match[2].startswith(" ") and commit_ids.id_value(match[2][1:], form)):
+                        malformed.append(not_an_id(f"{relative}:{number}", match[2].strip(), name))
                 if match:
-                    if not (match[1].startswith(" ") and commit_ids.id_value(match[1][1:])):
-                        malformed.append(not_an_id(f"{relative}:{number}", match[1].strip()))
-                    found += [(f"{relative}:{number}", word, results) for word in words(match[1])]
+                    found += [(f"{relative}:{number}", word, results) for word in words(match[2])]
         if relative == "docs/numbers.json" or (fixture and relative.endswith(".json")):
             try:
                 document = json.loads(text)
@@ -230,13 +287,16 @@ def positions(root, files, malformed):
                 malformed.append(("json", relative, f"does not parse: {error}"))
                 document = None
             for value in json_commits(document):
-                if not commit_ids.id_value(value):
-                    malformed.append(not_an_id(f"{relative} \"commit\"", value))
+                if not commit_ids.id_value(value, commit_ids.MEMBER_VALUE):
+                    malformed.append(not_an_id(f"{relative} \"commit\"", value, MEMBER_FORM))
                 found += [(f"{relative} \"commit\"", word, False) for word in words(str(value))]
         if relative == "RESULTS.md" or results:
+            page = relative == "RESULTS.md"
+            form, name, others = ((commit_ids.PAGE_CELL_VALUE, PAGE_CELL_FORM, ("`unknown`",))
+                                  if page else (commit_ids.CELL_VALUE, CELL_FORM, ("", "unknown")))
             for number, cell in column_cells(text):
-                if cell not in ("", "unknown", "`unknown`") and not commit_ids.id_value(cell):
-                    malformed.append(not_an_id(f"{relative}:{number}", cell))
+                if cell not in others and not commit_ids.id_value(cell, form):
+                    malformed.append(not_an_id(f"{relative}:{number}", cell, name))
                 found += [(f"{relative}:{number}", word, False) for word in words(cell)]
         found += [(f"file name {relative}", word, False) for word in words(relative)]
     return found
@@ -270,7 +330,9 @@ def check(root):
         rows = commit_ids.read_map(root)
     except commit_ids.MapError as error:
         return [("map", commit_ids.MAP.as_posix(), str(error))], "", None
-    files = dict(text_files(root))
+    unreadable = []
+    files = dict(text_files(root, unreadable))
+    problems += unreadable
     try:
         resolver = commit_ids.Resolver(root)
     except commit_ids.Unresolved as error:

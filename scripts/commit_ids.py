@@ -24,8 +24,9 @@ two rows, does not resolve, so that the two can never disagree in silence.
 
 read_map() gives the rows, and () where the file is absent, as in a scratch repository of a
 test: an old id then resolves nowhere. A malformed map raises MapError, so that no resolver
-reads part of it. tracked() gives the paths git tracks, None without .git. history() gives where the tree stands (NO_GIT, SHALLOW or FULL) and the
-commits of HEAD's history with their trees. Each git is started through scripts/git_env.py.
+reads part of it. tracked() gives the paths git tracks, None without .git. history() gives
+where the tree stands (NO_GIT, SHALLOW or FULL) and the commits of HEAD's history with their
+trees. Each git is started through scripts/git_env.py.
 scripts/check_commit_ids.py holds the map to the tree; scripts/review_report.py,
 scripts/check_predictions.py and scripts/test_check_predictions.py resolve through Resolver.
 """
@@ -45,17 +46,31 @@ MAP = Path("scripts") / "commit_ids.csv"
 HEADER = "cited_id,commit,tree"
 CITED = re.compile(r"[0-9a-f]{7,40}\Z")
 FULL = re.compile(r"[0-9a-f]{40}\Z")
-# The whole value of a field or cell where an id stands (a results file's `- commit:` line, a
-# "commit" member, a Commit column's cell): one id, or ids separated by ", ", or one id in
-# backticks; then nothing, or a parenthesis that ends the value, as in "(clean)", or ", " and a
-# word of prose. An id with a digit too many, a letter after it or capitals is no such value.
-ID_VALUE = re.compile(r"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*)"
-                      r"(?: \([^\n]*\)|, [a-z]*[g-z][^\n]*)?\Z")
+# The whole value of each kind of place where an id stands, in the forms the tree uses and its
+# reader reads, no wider. An id with a digit too many, a letter after it or capitals is none.
+# A results file's `- commit:` or `- Commit:` line: one id, which check_predictions.py's MEASURED
+# reads and orders, then nothing, a parenthesis that ends the value, as in "(clean)", or ", " and
+# prose whose first word is no id.
+FIELD_VALUE = re.compile(r"[0-9a-f]{7,40}(?: \([^\n]*\)|, [a-z]*[g-z][^\n]*)?\Z")
+# A summed results file's `- Commits:` line (check_predictions.SUMMED), as
+# scripts/oracle_sessions.py writes it: ids separated by ", ", or none; check_predictions.py
+# reads and orders each, and scripts/results_table.py copies them into RESULTS.md.
+SUMMED_VALUE = re.compile(r"(?:[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*|none)\Z")
+# A "commit" member of docs/numbers.json or a JSON fixture: one id, then nothing or a parenthesis.
+MEMBER_VALUE = re.compile(r"[0-9a-f]{7,40}(?: \([^\n]*\))?\Z")
+# A Commit column's cell in results/*.md: one id in backticks, or ids separated by ", ", then
+# nothing or a parenthesis.
+CELL_VALUE = re.compile(r"(?:`[0-9a-f]{7,40}`|[0-9a-f]{7,40}(?:, [0-9a-f]{7,40})*"
+                        r"(?: \([^\n]*\))?)\Z")
+# A Commit column's cell in RESULTS.md, as scripts/results_table.py writes it: ids in backticks.
+PAGE_CELL_VALUE = re.compile(r"`[0-9a-f]{7,40}`(?:, `[0-9a-f]{7,40}`)*\Z")
 
 
-def id_value(value):
-    """Whether value is the whole value of a place where an id stands (ID_VALUE)."""
-    return isinstance(value, str) and ID_VALUE.match(value) is not None
+def id_value(value, form=FIELD_VALUE):
+    """Whether value is the whole value of a place where an id stands, in that kind's form."""
+    return isinstance(value, str) and form.match(value) is not None
+
+
 # Where the tree stands: not a git work tree (a copy without .git), a shallow clone, or a clone
 # that holds the whole history of HEAD.
 NO_GIT, SHALLOW, FULL_HISTORY = "no .git", "shallow", "full"

@@ -383,6 +383,54 @@ class Check(unittest.TestCase):
                                 path: self.files[path].replace(old, form.format(v=value), 1)})
                     self.assertIn(value, self.fails("malformed", where=where))
 
+    def test_a_form_wider_than_its_kind_reads_fails(self):
+        # Each kind of position takes only the forms its reader reads: a field one id, a member
+        # one id, a cell of RESULTS.md ids in backticks. A second id, backticks where none are
+        # read, `- Commits:` outside the summed file, or a near-miss of the field's name fail.
+        old, two = self.old, f"{self.old}, {self.old2}"
+        field = f"- commit: {old} (clean)"
+        cases = (
+            ("results/bench_x.md", field, f"- commit: `{old}`", "results/bench_x.md:3"),
+            ("results/bench_x.md", field, f"- commit: {two}", "results/bench_x.md:3"),
+            ("results/bench_x.md", field, f"- Commits: {old}", "results/bench_x.md:3"),
+            ("results/bench_x.md", field, f"- COMMIT: {old}", "results/bench_x.md:3"),
+            ("results/bench_x.md", field, f"* commit: {old}", "results/bench_x.md:3"),
+            ("results/bench_x.md", field, f"- commit id: {old}", "results/bench_x.md:3"),
+            ("tests/fixtures/x/good.md", field, f"- commit: `{old}`",
+             "tests/fixtures/x/good.md:1"),
+            ("docs/numbers.json", f'"commit": "{old} (clean)"', f'"commit": "{two}"',
+             'docs/numbers.json "commit"'),
+            ("docs/numbers.json", f'"commit": "{old} (clean)"', f'"commit": "`{old}`"',
+             'docs/numbers.json "commit"'),
+            ("RESULTS.md", f"`{self.old2}`", self.old2, "RESULTS.md:3"),
+            ("RESULTS.md", f"`{self.old2}`", f"`{self.old2}` (clean)", "RESULTS.md:3"),
+            ("results/run_log.md", f"{self.second[:12]} (clean)",
+             f"{self.second[:12]}, where it ran", "results/run_log.md:3"))
+        for path, before, after, where in cases:
+            with self.subTest(path=path, after=after):
+                self.assertIn(before, self.files[path])
+                self.write({**self.files, path: self.files[path].replace(before, after, 1)})
+                self.fails("malformed", where=where)
+        self.write({**self.files, "results/oracle_sessions.md": f"- Commits: {two}\n"})
+        code, output = run_check(self.root)
+        self.assertEqual(code, 0, output)
+
+    def test_a_file_of_positions_that_cannot_be_read_fails(self):
+        # A NUL byte or bytes that are not UTF-8 in any file of positions: it fails, named, and
+        # is never dropped unseen with its ids.
+        paths = ("results/bench_x.md", "results/run_log.md", "tests/fixtures/x/good.md",
+                 "tests/fixtures/x/numbers.json", "docs/numbers.json", "RESULTS.md",
+                 "scripts/final_review.json", LITERAL)
+        for path in paths:
+            for bad in (b"\0", b"\xff"):
+                with self.subTest(path=path, bad=bad):
+                    self.write()
+                    text = self.files.get(path, json.dumps({"commit": self.old}))
+                    (self.root / path).write_bytes(text.encode("utf-8") + bad)
+                    self.fails("unreadable", where=path)
+                    if path not in self.files:
+                        (self.root / path).unlink()
+
     def test_a_commit_member_that_is_not_a_string_fails(self):
         self.write({**self.files, "docs/numbers.json": json.dumps({"mac": {"commit": 7}})})
         self.fails("malformed", where='docs/numbers.json "commit"')

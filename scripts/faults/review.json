@@ -924,7 +924,7 @@
     },
     {
       "id": "review-reviewer-commit-not-an-id-taken",
-      "breaks": "review_report.py takes any value in a reviewer's commits, so one that is not a commit id of 7 to 40 lowercase hex digits is written and checked as if it were",
+      "breaks": "review_report.py takes any string value in a reviewer's commits, so one that is not a commit id of 7 to 40 lowercase hex digits is written and checked as if it were",
       "check": "test_review_report.py ReviewReport.test_a_reviewer_commit_that_is_not_an_id_is_refused",
       "mutations": [
         {

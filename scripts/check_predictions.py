@@ -72,10 +72,15 @@ SUMMED = ("oracle_sessions.md",)
 BLOCK = re.compile(r"^## (P-\d{4}): .*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)
 FIELD = re.compile(r"^- (prediction|run_id): (.*)$", re.MULTILINE)
 MEASURED = re.compile(r"^- [Cc]ommit: ([0-9a-f]{7,40})\b", re.MULTILINE)
-# Every `- commit:` line, whatever it holds: its value must be commit_ids.ID_VALUE, so that a value
-# MEASURED cannot read (a digit too many, a letter after the id, capitals) is refused, and never
-# taken for a file that names no measured commit.
-COMMIT_LINE = re.compile(r"^- [Cc]ommits?:(.*)$", re.MULTILINE)
+# Every line that names a commit as a field does, whatever it holds: a `- commit:` or `- Commit:`
+# line must be commit_ids.FIELD_VALUE, one id MEASURED reads, so that a value it would misread or
+# not read (a digit too many, a letter after the id, capitals, a second id, backticks) is refused,
+# and never taken for a file that names no measured commit. `- Commits:` stands only in a SUMMED
+# file, as commit_ids.SUMMED_VALUE, and SUMMED_COMMITS reads each of its ids to be ordered. Any
+# other spelling of the field's name is refused.
+COMMIT_LINE = re.compile(r"^[ \t]*[-*+][ \t]*[^\w\n]*commits?\b[^:\n]{0,20}:.*$",
+                         re.MULTILINE | re.IGNORECASE)
+SUMMED_COMMITS = re.compile(r"^- Commits: (.*)$", re.MULTILINE)
 # A run's start, as its id carries it: P-0015-20261105T023320Z, maybe with what a row is of.
 RUN_START = re.compile(r"P-\d+-(\d{8}T\d{6}Z)(?![0-9])")
 
@@ -164,7 +169,7 @@ def check_run_order(root, commit, relative, measured, run_id, measured_commits=N
 
 
 def check_history(root, identifier, result_path, known, measured=None, run_id=None, run=True,
-                  measured_commits=None):
+                  measured_commits=None, summed=()):
     commit, original = first_commit_of_block(root, identifier)
     if commit is None:
         yield "prediction-uncommitted", identifier, "it is not in any commit"
@@ -173,6 +178,9 @@ def check_history(root, identifier, result_path, known, measured=None, run_id=No
         yield "prediction-edited", identifier, f"differs from what {commit[:10]} wrote"
     if run:
         yield from check_run_order(root, commit, result_path, measured, run_id, measured_commits)
+    # A summed file's commits, each of which must hold the prediction, as a run's does.
+    for each in summed:
+        yield from check_run_order(root, commit, result_path, each, None, measured_commits)
     result_commit = first_commit_of_file(root, result_path, identifier)
     if result_commit is None:
         return
@@ -282,11 +290,19 @@ def check_result(root, path, known, log_text, use_git, measured_commits=None):
     """log_text is None for a result summed from others, which names no run."""
     relative = path.relative_to(root).as_posix()
     text = path.read_text(encoding="utf-8")
-    for raw in COMMIT_LINE.findall(text):
-        if not (raw.startswith(" ") and commit_ids.id_value(raw[1:])):
+    summed = log_text is None
+    for line in COMMIT_LINE.findall(text):
+        name, _, value = line.partition(":")
+        if name in ("- commit", "- Commit"):
+            right = value.startswith(" ") and commit_ids.id_value(value[1:])
+        else:
+            right = (summed and name == "- Commits" and value.startswith(" ")
+                     and commit_ids.id_value(value[1:], commit_ids.SUMMED_VALUE))
+        if not right:
             yield ("measured-commit-malformed", relative,
-                   f"{raw.strip()!r} is not a commit id of 7 to 40 lowercase hex digits, with "
-                   "nothing after it but a parenthesis or \", \" and prose")
+                   f"{line.strip()!r} is not `- commit: ` and a commit id of 7 to 40 lowercase "
+                   "hex digits, with nothing after it but a parenthesis or \", \" and prose"
+                   + (", nor `- Commits: ` and such ids separated by \", \"" if summed else ""))
             return
     fields = dict(FIELD.findall(text))
     identifier = fields.get("prediction")
@@ -301,9 +317,12 @@ def check_result(root, path, known, log_text, use_git, measured_commits=None):
         yield "run-missing-from-log", relative, f"{run_id} is no Run cell of {RUN_LOG}'s table"
     if use_git:
         measured = MEASURED.search(text)
+        listed = SUMMED_COMMITS.search(text) if summed else None
         yield from check_history(root, identifier, relative, known,
                                  measured[1] if measured else None, run_id,
-                                 run=log_text is not None, measured_commits=measured_commits)
+                                 run=log_text is not None, measured_commits=measured_commits,
+                                 summed=[] if listed is None or listed[1] == "none"
+                                 else listed[1].split(", "))
 
 
 def find_violations(root, use_git):
