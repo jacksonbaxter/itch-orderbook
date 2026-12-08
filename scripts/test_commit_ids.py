@@ -423,6 +423,10 @@ class Check(unittest.TestCase):
         self.write({**self.files, "results/oracle_sessions.md": f"- Commits: {two}\n"})
         code, output = run_check(self.root)
         self.assertEqual(code, 0, output)
+        # A CRLF line: the value is shown as written, its carriage return visible.
+        self.write({**self.files, "results/bench_x.md": self.files["results/bench_x.md"]
+                    .replace("\n", "\r\n")})
+        self.assertIn(f"'{old} (clean)\\r'", self.fails("malformed", where="results/bench_x.md:3"))
 
     def test_a_file_of_the_field_holds_exactly_one_field_line(self):
         # Every results file and Markdown fixture holds one field line, or NO_FIELD lists it:
@@ -493,6 +497,15 @@ class Check(unittest.TestCase):
         with mock.patch.object(check_commit_ids, "PROSE", ("results/gone_x.md",)):
             self.write()
             self.fails("field", where="results/gone_x.md: PROSE lists it, and it is no file")
+        # A listed file that cannot be read is unreadable, and never called no file.
+        self.write({**self.files, "results/review_x.md": prose})
+        (self.root / "results/review_x.md").write_bytes(prose.encode() + b"\0")
+        (self.root / "results/run_log.md").write_bytes(b"\0")
+        with mock.patch.object(check_commit_ids, "PROSE", ("results/review_x.md",)):
+            code, output = run_check(self.root)
+        self.assertIn("FAIL unreadable results/review_x.md", output)
+        self.assertIn("FAIL unreadable results/run_log.md", output)
+        self.assertNotIn("it is no file", output)
 
     def test_a_file_of_positions_that_cannot_be_read_fails(self):
         # A NUL byte or bytes that are not UTF-8 in any file of positions: it fails, named, and

@@ -83,10 +83,10 @@ number, by a clone of this history alone. There the check holds the rows instead
 - each row's commit is in the history of HEAD (row-commit) and has the row's tree (row-tree);
 - the map is in its form: its header, three fields of hex a line, sorted, LF (map).
 
-What it cannot see: a wrong id in prose, or in a pin; an id that is wrong but names another
-commit of the history or matches another row; an old id written in capitals; a file that is not
-UTF-8 text. And from a clone of this history alone, that the old id had that tree: that was shown
-once, from the earlier objects (docs/NOTES.md).
+What it cannot see: a wrong id in prose, or in a pin; an id that is wrong but names another commit
+of the history or matches another row; an old id written in capitals; an id in a file outside the
+positions that is not UTF-8 text, read with its bad bytes replaced. And from a clone of this history
+alone, that the old id had that tree: that was shown once, from the earlier objects (docs/NOTES.md).
 
 Without the whole history, in a tree with no .git (a copy, as on the Linux host) or a shallow
 clone (as actions/checkout makes by default), it holds what needs none: the map's form, rows
@@ -334,7 +334,9 @@ def field_positions(relative, text, malformed):
         else:
             form, name = commit_ids.FIELD_VALUE, FIELD_FORM
         if not (match[2].startswith(" ") and commit_ids.id_value(match[2][1:], form)):
-            malformed.append(not_an_id(where, match[2].strip(), name))
+            # As written, a carriage return of a CRLF line shown as \r, never stripped away.
+            malformed.append(not_an_id(where, match[2][1:] if match[2].startswith(" ")
+                                       else match[2], name))
     return [(f"{relative}:{number}", word) for number, match in lines for word in words(match[2])]
 
 
@@ -454,7 +456,8 @@ def check(root):
 
     held, stale = literal_positions(files)
     problems += stale
-    malformed = listed_files(files)
+    # A listed file that cannot be read is a file of the tree, which unreadable already names.
+    malformed = listed_files({**files, **{where: "" for _, where, _ in unreadable}})
     every = positions(root, files, malformed) + [(where, word, True) for where, word in held]
     problems += malformed
     used, in_history, through = set(), 0, 0
