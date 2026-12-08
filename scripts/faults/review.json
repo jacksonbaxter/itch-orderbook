@@ -943,6 +943,28 @@
         "signature": "^FAIL: test_a_reviewer_commit_that_is_not_an_id_is_refused ",
         "exit": 1
       }
+    },
+    {
+      "id": "review-record-key-twice-kept-last",
+      "breaks": "review_report.py reads scripts/final_review.json with json.loads, which keeps the last of two keys of one object in silence, so a key written twice hides its first value, malformed or not, from write and check",
+      "check": "test_review_report.py ReviewReport.test_a_key_twice_in_the_record_is_refused",
+      "mutations": [
+        {
+          "file": "scripts/review_report.py",
+          "old": "        return commit_ids.json_document(path.read_text(encoding=\"utf-8\"))\n",
+          "new": "        return json.loads(path.read_text(encoding=\"utf-8\"))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_review_report.py",
+        "ReviewReport.test_a_key_twice_in_the_record_is_refused"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_key_twice_in_the_record_is_refused ",
+        "exit": 1
+      }
     }
   ]
 }

@@ -77,7 +77,9 @@ MEASURED = re.compile(r"^- [Cc]ommit: ([0-9a-f]{7,40})\b", re.MULTILINE)
 # and commit_ids.FIELD_VALUE, one id, which MEASURED reads and this orders, then nothing or a
 # parenthesis that holds no id; in a SUMMED file exactly one, `- Commits:` and
 # commit_ids.SUMMED_VALUE, each of whose ids SUMMED_COMMITS reads and this orders. Anything else
-# is refused, never taken for a file that names no measured commit. A file of RESULT_PATTERNS
+# is refused, never taken for a file that names no measured commit, but for a carriage return at
+# the line's end: this reads the file with its line ends made \n, so it never sees one, and
+# scripts/check_commit_ids.py, which does, refuses it. A file of RESULT_PATTERNS
 # without the field is placed by its run_id alone; scripts/check_commit_ids.py fails it in the
 # tree, where every such file holds the field.
 COMMIT_LINE = re.compile(r"^- (?:commit|Commit|Commits):.*$", re.MULTILINE)

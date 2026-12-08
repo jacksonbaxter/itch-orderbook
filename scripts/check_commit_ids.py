@@ -53,13 +53,14 @@ and `- commit:` in it, fail.
 Who orders a field's id: check_predictions.py reads the field of the results files its
 RESULT_PATTERNS name, takes one id alone there and orders it, and orders each id of the summed
 file's `- Commits:`. The fields of the other results files and of the fixtures are held here to
-their form and must resolve, and nothing orders them, since no prediction governs those files;
-nor is a further id in the prose of a PROSE file ordered, though it must resolve. A file or
-record without the member or column has no position there. In a Commit column of results/*.md,
-an empty cell (a totals row) and unknown (a run that never recorded its commit) are the values
-that are not ids, and `unknown` and `none` in RESULTS.md, the latter as results_table.py writes a
-summed none. A JSON file of these positions that does not parse fails (json), and a file of
-positions that holds a NUL byte or is not UTF-8 fails (unreadable), never dropped unseen.
+their form and must resolve, and nothing orders them, since no prediction governs those files; nor
+is a further id in the prose of a PROSE file ordered, though it must resolve. A file or record
+without the member or column has no position there. In a Commit column of results/*.md, an empty
+cell (a totals row) and unknown (a run that never recorded its commit) are the values that are not
+ids, and `unknown` and `none` in RESULTS.md, the latter as results_table.py writes a summed none. A
+JSON file of these positions that does not parse, or that holds a key twice in one object, at any
+depth, which a JSON reader would read as the last value alone, fails (json), and a file of positions
+that holds a NUL byte or is not UTF-8 fails (unreadable), never dropped unseen.
 
 EXCEPTIONS lists the stand-ins that fixtures write where a record has its commit, which no
 history holds; each holds only in its own folder, and each must still be used.
@@ -108,7 +109,6 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
-import json
 import re
 import sys
 from pathlib import Path
@@ -215,7 +215,10 @@ def record_positions(root, malformed):
     if not path.is_file():
         return
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = commit_ids.json_document(path.read_text(encoding="utf-8"))
+    except commit_ids.DuplicateKey as error:
+        malformed.append(("json", "scripts/final_review.json", str(error)))
+        return
     except ValueError as error:
         malformed.append(("json", "scripts/final_review.json", f"does not parse: {error}"))
         return
@@ -362,7 +365,8 @@ def listed_files(files):
 def positions(root, files, malformed):
     """(where, word, strict place) of every word the check holds strictly. A strict place is one
     a resolver reads too, where no exception may stand. A value of a position that is not an id
-    (commit_ids.ID_VALUE), and a JSON file that does not parse, go to malformed."""
+    in its kind's form (commit_ids.id_value), and a JSON file that does not parse or holds a key
+    twice in one object, go to malformed."""
     found = [(where, word, True) for where, word in record_positions(root, malformed)]
     for relative, text in files.items():
         results = relative.startswith("results/") and relative.endswith(".md")
@@ -372,7 +376,10 @@ def positions(root, files, malformed):
                       for where, word in field_positions(relative, text, malformed)]
         if relative == "docs/numbers.json" or (fixture and relative.endswith(".json")):
             try:
-                document = json.loads(text)
+                document = commit_ids.json_document(text)
+            except commit_ids.DuplicateKey as error:
+                malformed.append(("json", relative, str(error)))
+                document = None
             except ValueError as error:
                 malformed.append(("json", relative, f"does not parse: {error}"))
                 document = None

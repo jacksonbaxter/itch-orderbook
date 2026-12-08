@@ -177,7 +177,7 @@ class Refused(Exception):
 def load(root):
     path = root / DATA
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return commit_ids.json_document(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise Refused("data", str(DATA), f"cannot be read: {error}") from None
 

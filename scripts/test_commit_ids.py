@@ -553,6 +553,26 @@ class Check(unittest.TestCase):
                     (self.root / path).unlink(missing_ok=path.startswith("tests"))
                     self.write()
 
+    def test_a_key_twice_in_one_object_of_a_json_file_fails(self):
+        # A JSON reader keeps the last of two keys, so a malformed first value would pass unseen:
+        # the file fails, named, whatever the depth of the object and whatever the key.
+        record = self.files["scripts/final_review.json"]
+        member = json.dumps(f"{self.old} (clean)")
+        for path, text, key in (
+                ("scripts/final_review.json",
+                 record.replace('{"checked_at": ', '{"checked_at": "not an id", "checked_at": ', 1),
+                 "checked_at"),
+                ("docs/numbers.json",
+                 '{"mac": {"commit": "not an id", "commit": %s}}' % member, "commit"),
+                ("tests/fixtures/x/numbers.json",
+                 '{"runs": [{"commit": %s, "seconds": 1, "seconds": 2}]}' % member, "seconds")):
+            with self.subTest(path=path):
+                self.write({**self.files, path: text})
+                output = self.fails("json", where=path)
+                self.assertIn(f"holds the key {key!r} twice in one object", output)
+                (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
+                self.write()
+
     def test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass(self):
         # A record without gates, a Commit cell that is empty (a totals row) or unknown (a run
         # that never recorded its commit), and `unknown` or `none` in RESULTS.md: no failure.

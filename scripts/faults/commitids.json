@@ -1144,6 +1144,28 @@
         "signature": "^FAIL: test_a_malformed_field_value_is_shown_as_it_stands ",
         "exit": 1
       }
+    },
+    {
+      "id": "commitids-json-key-twice-kept-last",
+      "breaks": "commit_ids.json_document reads a JSON text as json.loads does, keeping the last of two keys of one object in silence, so a key written twice in a JSON file of the id positions hides its first value, malformed or not, from check_commit_ids.py and review_report.py",
+      "check": "test_commit_ids.py Check.test_a_key_twice_in_one_object_of_a_json_file_fails",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "    return json.loads(text, object_pairs_hook=pairs)\n",
+          "new": "    return json.loads(text)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_key_twice_in_one_object_of_a_json_file_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_key_twice_in_one_object_of_a_json_file_fails ",
+        "exit": 1
+      }
     }
   ]
 }

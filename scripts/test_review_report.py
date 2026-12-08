@@ -163,6 +163,21 @@ class ReviewReport(unittest.TestCase):
                 self.assertIn(f"r1: {value!r} in its commits is not a commit id",
                               self.refused("data"))
 
+    def test_a_key_twice_in_the_record_is_refused(self):
+        # A JSON reader keeps the last of two keys, so a malformed first value would pass unseen.
+        text = json.dumps(self.data)
+        assert text.startswith("{")
+        (self.root / review_report.DATA).write_text(
+            '{"checked_at": "not an id", ' + text[1:], encoding="utf-8")
+        for step in ("check", "write"):
+            with self.subTest(step=step):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    code = review_report.main([step, "--root", str(self.root)])
+                self.assertEqual(code, 1, out.getvalue())
+                self.assertIn("review_report: FAIL data scripts/final_review.json: cannot be read: "
+                              "holds the key 'checked_at' twice in one object", out.getvalue())
+
     def test_an_unknown_outcome_is_refused(self):
         self.data["findings"][1]["outcome"] = "deferred"
         self.assertIn("r1-2: 'deferred'", self.refused("outcome"))

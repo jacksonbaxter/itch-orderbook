@@ -33,6 +33,7 @@ scripts/check_predictions.py and scripts/test_check_predictions.py resolve throu
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from dataclasses import dataclass
@@ -75,6 +76,25 @@ PAGE_CELL_VALUE = re.compile(r"`[0-9a-f]{7,40}`(?:, `[0-9a-f]{7,40}`)*\Z")
 def id_value(value, form=FIELD_VALUE):
     """Whether value is the whole value of a place where an id stands, in that kind's form."""
     return isinstance(value, str) and form.match(value) is not None
+
+
+class DuplicateKey(ValueError):
+    """A JSON object that holds a key twice; the message names the key."""
+
+
+def json_document(text):
+    """The value of a JSON text of the id positions, as json.loads reads it, except that an
+    object holding a key twice, at any depth, raises DuplicateKey: json.loads keeps the last
+    value alone, which would hide the first from every check."""
+    def pairs(items):
+        seen = set()
+        for key, _ in items:
+            if key in seen:
+                raise DuplicateKey(f"holds the key {key!r} twice in one object, and a JSON reader "
+                                   "keeps the last value alone")
+            seen.add(key)
+        return dict(items)
+    return json.loads(text, object_pairs_hook=pairs)
 
 
 # Where the tree stands: not a git work tree (a copy without .git), a shallow clone, or a clone
