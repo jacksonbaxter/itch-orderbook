@@ -4,13 +4,19 @@
 # Clang job at the LLVM fetch, whose 1 GiB zstd window tar's zstd refused. The run at
 # da1a707 was the first with every job green. docs/NOTES.md, "CI's first runs on GitHub".
 #
-# Each job builds the release preset and runs all of ctest on its own compiler:
+# Each build job builds the release preset and runs all of ctest on its own compiler:
 #   x86-64 Linux, GCC     g++ 14 from Ubuntu 24.04.
 #   x86-64 Linux, Clang   Clang 23.1.4, the release the repo is tested on, on libstdc++.
 #   arm64 Linux, GCC      g++ 14, where char is unsigned.
 #   arm64 macOS, Clang    Clang 23.1.4 on the macOS SDK.
 #   Emscripten            Emscripten 6.0.13, the parser library and its smoke test, and the
 #                         demo's engine, itch_demo, with its smoke test in node.
+#
+# The commit ids job builds nothing. It checks out the whole history and runs
+# scripts/check_commit_ids.py --whole-history, which holds to that history each commit id where
+# one is known to stand and each row of scripts/commit_ids.csv, and fails on a shallow clone
+# rather than check less.
+# docs/NOTES.md, "Commit ids of the earlier history".
 #
 # Test replays every fuzz target's committed seeds, corpus_fuzz_*, on each compiler, so
 # fuzz_kernels holds the runner's vector kernels to the scalar kernel there too.
@@ -130,3 +136,15 @@ jobs:
           cmake --preset wasm
           cmake --build --preset wasm
           ctest --preset wasm
+
+  commit-ids:
+    name: Commit ids
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the commit ids on the whole history
+        run: python3 -B scripts/check_commit_ids.py --whole-history

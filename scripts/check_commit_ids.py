@@ -2,7 +2,7 @@
 """Every commit id the tree holds where an id is known to stand resolves, and scripts/commit_ids.csv
 holds no row the tree does not need.
 
-    check_commit_ids.py [--root DIR]
+    check_commit_ids.py [--root DIR] [--whole-history]
 
 The history was rewritten twice (docs/NOTES.md, "Commit ids of the earlier history"), and ids
 written before then are kept as written: scripts/commit_ids.csv maps each to the commit of this
@@ -55,9 +55,11 @@ UTF-8 text. And from a clone of this history alone, that the old id had that tre
 once, from the earlier objects (docs/NOTES.md).
 
 Without the whole history, in a tree with no .git (a copy, as on the Linux host) or a shallow
-clone (as in CI), it holds what needs none: the map's form, rows cited, rows that overlap, a word
-matching two rows, stale literals and exceptions; then its last line says the history was not
-checked, and why, rather than a bare ok.
+clone (as actions/checkout makes by default), it holds what needs none: the map's form, rows
+cited, rows that overlap, a word matching two rows, stale literals and exceptions; then its last
+line says the history was not checked, and why, rather than a bare ok. With --whole-history, which
+CI's step passes on a clone with the whole history, such a tree fails instead (history-not-whole),
+after the same checks; check.sh's gates stage does not pass it.
 
 Each violation prints as `check_commit_ids: FAIL <code> <where>: <detail>`.
 
@@ -287,9 +289,16 @@ def check(root):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=REPO_ROOT)
+    parser.add_argument("--whole-history", action="store_true",
+                        help="fail where the tree is a shallow clone or has no .git")
     args = parser.parse_args(argv)
     root = args.root.resolve()
     problems, summary, state = check(root)
+    why = f"{root} has no .git" if state == commit_ids.NO_GIT else f"{root} is a shallow clone"
+    if args.whole_history and state in (commit_ids.NO_GIT, commit_ids.SHALLOW):
+        problems.append(("history-not-whole", str(root), f"{why}, and --whole-history asks for "
+                         "the whole history of HEAD: no row's commit or tree, and no id, was "
+                         "looked for in it"))
     for code, where, detail in problems:
         print(f"check_commit_ids: FAIL {code} {where}: {detail}")
     if problems:
@@ -297,7 +306,6 @@ def main(argv=None):
     if state == commit_ids.FULL_HISTORY:
         print(f"check_commit_ids: ok, {summary}")
     else:
-        why = f"{root} has no .git" if state == commit_ids.NO_GIT else f"{root} is a shallow clone"
         print(f"check_commit_ids: ok, {summary}; history not checked: {why}, so no row's commit or "
               "tree, and no id, was looked for in it")
     return 0

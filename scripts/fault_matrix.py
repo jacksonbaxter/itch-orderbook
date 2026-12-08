@@ -76,24 +76,27 @@ unasked, since git gives it only with --out.
 
 In the page every text cell of a row (What it breaks, Check that must catch it, Injected in and
 Signature seen), and each control failure line, is on one line: each run of white space is one
-space, each | is written \\|, each * \\* (so that no ** of a verdict mark stands in it) and each
-backtick '. Each character that is not printable (str.isprintable()), and each SHOWN_OPEN, is
-written visibly as SHOWN_OPEN, U+ and its code point in hexadecimal, then SHOWN_CLOSE, so that
-no cell holds a raw control character and no character written so reads the same as the text
-that writes it (visible()). The compiler line of the header is written the same way. Signature
-seen gives the text the signature matched, or the reason no match counts, and shows at most
-SHOWN (400) characters of it, counted before any character is written visibly or escaped: a
-longer text shows its first and its last SHOWN // 2, with the number of characters left out
-marked between them. In the text a signature matched, the only text of a row that a command
-printed, three folders are written as placeholders before that cut, so that the bound and the
-count apply to the text with its folders replaced: the scratch tree the match came from as
-<tree> (with_tree_mark()), then the run's temporary folder (TMPDIR and tempfile's) as <tmp> and
-the home folder (HOME, or the user's entry where HOME is unset) as <home> (with_placeholders()),
-each as given, with its symlinks resolved, and under /var or /tmp with macOS's /private or
-without. A form of the tree, of the home folder or of a temporary folder inside it is replaced
-whatever stands before it; NOT_BEFORE and NOT_AFTER say what else is left alone. No other cell,
-and no control failure line, is changed so: they come from the fault files and this script. The
-signature is matched against the whole output as the command gave it; only the cell is cut.
+space, and none is left at either end, each | is written \\|, each * \\* (so that no ** of a
+verdict mark stands in it) and each backtick '. Each other character that is not printable
+(str.isprintable()), and each SHOWN_OPEN, is written visibly as SHOWN_OPEN, U+ and its code
+point in hexadecimal, then SHOWN_CLOSE, so that no cell holds a raw control character and no
+character written so reads the same as the text that writes it (visible()). The compiler line of
+the header is written the same way. Signature seen gives the text the signature matched, or the
+reason no match counts, and is cut at SHOWN (400) characters of it, counted before its white
+space is made one space and before any character is escaped or written visibly: a longer text
+shows its first and its last SHOWN // 2, each part written on one line on its own, with the
+number of characters left out marked between them (excerpt()). So a cell can show more
+characters than SHOWN, or fewer. In the text a signature matched, the only text of a row that a
+command printed, three folders are written as placeholders before that cut, so that the bound
+and the count apply to the text with its folders replaced: the scratch tree the match came from
+as <tree> (with_tree_mark()), then the run's temporary folder (TMPDIR and tempfile's) as <tmp>
+and the home folder (HOME, or the user's entry where HOME is unset) as <home>
+(with_placeholders()), each as given, with its symlinks resolved, and under /var or /tmp with
+macOS's /private or without. A form of the tree, of the home folder or of a temporary folder
+inside it is replaced whatever stands before it; NOT_BEFORE and NOT_AFTER say what else is left
+alone. No other cell, and no control failure line, is changed so: they come from the fault files
+and this script. The signature is matched against the whole output as the command gave it; only
+the cell is cut.
 
 Exit codes: 0 every selected fault this host's system can run detected and every control
 passed, 1 otherwise, a run in which no fault ran included (every one selected stale or for
@@ -593,8 +596,9 @@ def visible(text):
 
 def table_text(text):
     """Text as one line of a table cell: each run of white space, newlines included, as one
-    space, then each character visible() writes so written visibly, then each | as \\|, each *
-    as \\*, so that no two stand together as a verdict mark's **, and each backtick as '."""
+    space and none at either end, then each character visible() writes so written visibly, then
+    each | as \\|, each * as \\*, so that no two stand together as a verdict mark's **, and each
+    backtick as '."""
     return (visible(" ".join(text.split())).replace("|", "\\|").replace("*", "\\*")
             .replace("`", "'"))
 
@@ -741,10 +745,11 @@ def report_text(commit, faults, selection, control_count, control_failures):
         "",
         "Every text cell of a row (What it breaks, Check that must catch it, Injected in and",
         "Signature seen), and each control failure line, is written on one line. Each run of",
-        "white space is one space. Each `|` is written `\\|`, each `*` `\\*` and each backtick",
-        "`'`; inside a code-formatted cell, `\\*` shows as written. A character that is not",
-        f"printable, and each `{SHOWN_OPEN}`, is written visibly: `{SHOWN_OPEN}U+`, its code point",
-        f"in hexadecimal, then `{SHOWN_CLOSE}`.",
+        "white space is one space, and white space at the start or end is dropped. Each `|` is",
+        "written `\\|`, each `*` `\\*` and each backtick `'`; inside a code-formatted cell, `\\*`",
+        "shows as written. A character that is not printable and not white space, and each",
+        f"`{SHOWN_OPEN}`, is written visibly: `{SHOWN_OPEN}U+`, its code point in hexadecimal, then",
+        f"`{SHOWN_CLOSE}`.",
         "",
         "Signature seen gives the text the signature matched, or the reason no match counts.",
         "The signature is matched against the whole output as the command gave it; only the",
@@ -756,7 +761,13 @@ def report_text(commit, faults, selection, control_count, control_failures):
         "",
         f"Where the text, its folders replaced, is over {whole} characters long, the cell gives",
         f"its first {half} and its last {half}, with the number of characters left out marked",
-        "between them. A character written visibly counts as one.",
+        "between them. The text is counted and cut before it is written on one line as above,",
+        "and the whole text, or each part of a cut one, is then written so on its own. So each",
+        "character counts as one, each of a run of white space among them. A character that is",
+        "not white space shows as one character, as two when it is a `|` or a `*`, and as eight",
+        "to ten when it is written visibly. A run of white space shows as one space, and as none",
+        "at the start or end of the text or of a part. A cell can therefore show more than",
+        f"{whole} characters, not counting the marker of a cut, or fewer.",
         "",
         f"- Commit: {commit}",
         f"- Compiler: {compiler_description()}",

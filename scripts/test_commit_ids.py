@@ -262,10 +262,10 @@ class Resolve(unittest.TestCase):
         self.assertEqual(commit_ids.history(copy), (commit_ids.NO_GIT, {}))
 
 
-def run_check(root):
+def run_check(root, *options):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
-        code = check_commit_ids.main(["--root", str(root)])
+        code = check_commit_ids.main(["--root", str(root), *options])
     return code, out.getvalue()
 
 
@@ -454,6 +454,30 @@ class Check(unittest.TestCase):
                 code, output = run_check(root)
                 self.assertEqual(code, 1, output)
                 self.assertIn(expected, output)
+
+    def test_with_whole_history_asked_a_shallow_clone_or_a_copy_fails(self):
+        """--whole-history, as CI's step passes it: a clone with the whole history passes and
+        checks it; a shallow clone and a copy without .git fail, though they would pass
+        without the option."""
+        self.write()
+        full = self.scratch.root / "full"
+        self.scratch.git("clone", "-q", f"file://{self.root}", full)
+        code, output = run_check(full, "--whole-history")
+        self.assertEqual(code, 0, output)
+        self.assertIn("check_commit_ids: ok, 2 rows; 13 ids held where an id stands, 4 in the "
+                      "history, 9 through the map", output)
+        copied = self.scratch.root / "copy"
+        shutil.copytree(self.root, copied, ignore=shutil.ignore_patterns(".git"))
+        for name, root, why in (("shallow", self.scratch.shallow_clone(self.root), "is a shallow clone"),
+                                ("copy", copied, "has no .git")):
+            with self.subTest(name=name):
+                self.assertEqual(run_check(root)[0], 0)
+                code, output = run_check(root, "--whole-history")
+                self.assertEqual(code, 1, output)
+                self.assertIn(f"check_commit_ids: FAIL history-not-whole {root.resolve()}: "
+                              f"{root.resolve()} {why}, and --whole-history asks for the whole "
+                              "history of HEAD", output)
+                self.assertNotIn("check_commit_ids: ok", output)
 
 
 class Committed(unittest.TestCase):

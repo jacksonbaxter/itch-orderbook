@@ -27,7 +27,14 @@ GIT_INDEX_FILE alone too, relative); GIT_WORK_TREE with GIT_PREFIX and GIT_CONFI
 and no GIT_DIR; GIT_DIR with GIT_INDEX_FILE, then with GIT_WORK_TREE as well; and every
 variable on git's list. A stand-in that cannot give the list, and for each place a missing
 helper, stops it with the helper's message and no other git. CMakeConfigure configures this
-project's CMakeLists.txt for real, into scratch build folders.
+project's CMakeLists.txt for real, into scratch build folders. CMakeHelper and CMakeConfigure
+also put a second stand-in where CMake's finder looks first, ahead of PATH, whose list holds
+NEWER_NAME as well, as a git of another version lists names the git on PATH does not: that
+name must be cleared, and no start of that git, the one the fetched code starts, may hold it.
+They put one such stand-in in the folder GIT_ROOT names too. Where CMP0144 is made NEW, as a
+configure given CMAKE_POLICY_DEFAULT_CMP0144 makes it for the fetched code, the finder searches
+that folder first, and the helper must ask that git, with git on PATH or without; where it is
+left unset, as the fetched code's policy versions leave it, the helper must not start it.
 
 Completeness scans every text file of the tree, by walking it, for git started other than
 through a helper, by one rule: outside the helpers, this test, comments and docstrings, a
@@ -119,11 +126,15 @@ CMAKE_SAID = {**SAID, "nonzero": "failed (3)", "nonzero-list": "failed (3)",
 UNFINISHED = ("could not be started or did not run to an end",
               "could not be had and nothing was cleared")
 
+# The one name more that a stand-in of mode "longer" lists, as a git of another version lists
+# names the git on PATH does not. It is on no git's list, which the tests that use it check.
+NEWER_NAME = "GIT_ZQ_NEWER_NAME"
+
 US, RS = "\x1f", "\x1e"
 STAND_IN = """#!/bin/sh
 # test_git_env.py's stand-in for git: it records which of git's listed variables it was
 # started with, every GIT_ variable it holds, and its arguments, then runs the real git
-# (mode ok) or fails to give the list.
+# (mode ok), gives the real git's list and @NEWER@ (mode longer), or fails to give the list.
 rec=start
 for name in @NAMES@; do
   if eval "test \\"\\${$name+set}\\" = set"; then
@@ -134,9 +145,26 @@ for name in $(env | sed -n 's/^\\(GIT_[A-Za-z0-9_]*\\)=.*/\\1/p'); do
   eval "rec=\\"\\$rec@US@gitvar \\$name=\\${$name}\\""
 done
 for arg in "$@"; do rec="$rec@US@arg $arg"; done
-printf '%s@RS@\\n' "$rec" >>"@RECORDS@/$$"
+# Each start's record is a file of its own, named by the next number free in the records folder,
+# which it takes by creating that file under noclobber: the shell opens it O_EXCL, so of starts
+# at once one gets each number. Numbered so, and not by process id, which comes round again,
+# the records read in number order are in the order made; starts made at once, in the order
+# they took their numbers.
+n=0
+for taken in "@RECORDS@"/*; do
+  if test -e "$taken"; then n=$((n + 1)); fi
+done
+set -C
+n=$((n + 1))
+until { printf '%s@RS@\\n' "$rec" >"@RECORDS@/$n"; } 2>/dev/null; do
+  n=$((n + 1))
+  if test "$n" -gt 100000; then echo "stand-in git: no record could be made" >&2; exit 96; fi
+done
+set +C
 case "@MODE@:$1 $2" in
   ok:*) exec "@REAL@" "$@" ;;
+  "longer:rev-parse --local-env-vars") "@REAL@" "$@" || exit $?; echo @NEWER@; exit 0 ;;
+  longer:*) exec "@REAL@" "$@" ;;
   "nonzero:rev-parse --local-env-vars") echo "stand-in git: no list" >&2; exit 3 ;;
   "nonzero-list:rev-parse --local-env-vars") "@REAL@" "$@"; exit 3 ;;
   "empty:rev-parse --local-env-vars") exit 0 ;;
@@ -670,17 +698,30 @@ def stand_in(folder, mode):
     names = Scratch.names
     text = (STAND_IN.replace("@NAMES@", " ".join(names)).replace("@US@", US)
             .replace("@RS@", RS).replace("@RECORDS@", str(records)).replace("@MODE@", mode)
-            .replace("@REAL@", Scratch.real_git)
+            .replace("@REAL@", Scratch.real_git).replace("@NEWER@", NEWER_NAME)
             .replace("@NOT_GIT_DIR@", " ".join(name for name in names if name != "GIT_DIR")))
     (bin_dir / "git").write_text(text, encoding="utf-8")
     (bin_dir / "git").chmod(0o755)
     return bin_dir
 
 
+def start_stand_in(argv, folder, env):
+    """A stand-in, argv being a shell, the stand-in and its arguments, started from folder after
+    the check; the child, its output and errors piped."""
+    argv = [str(word) for word in argv]
+    check_child(argv, folder, env)
+    return subprocess.Popen(argv, cwd=folder, env=env, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
 def read_starts(folder):
+    """The starts the stand-in in folder made, in the order they were made: each start's record
+    is the file of folder/records named by the number it took, the next free one, so they are read
+    in number order, and not by name as text, where 10 comes before 9."""
     starts = []
     records = folder / "records"
-    for path in sorted(records.iterdir()) if records.is_dir() else ():
+    for path in sorted(records.iterdir(), key=lambda path: int(path.name)) \
+            if records.is_dir() else ():
         for record in path.read_text(encoding="utf-8", errors="replace").split(RS + "\n"):
             if not record:
                 continue
@@ -841,6 +882,68 @@ def setUpModule():
 
 def tearDownModule():
     Scratch.cleanup()
+
+
+# ---- the stand-in itself
+
+class StandIn(unittest.TestCase):
+    """The stand-in git and read_starts, through which every test here reads its starts. The
+    stand-in is run in mode nonzero, in which it starts no git: it fails the list query and
+    refuses anything else."""
+
+    # Process ids in neither number order nor text order, as they come once they come round
+    # again, and more than nine, so that numbers read as text (10 before 2) would show too.
+    PIDS = (99998, 99999, 100, 101, 1000, 1001, 10000, 2, 30, 300, 3000, 4)
+
+    def setUp(self):
+        self.scratch = Scratch.ensure()
+        found = Scratch.program("bash")
+        self.shells = sorted({path for path in (found, "/bin/bash", "/bin/sh")
+                              if path and os.access(path, os.X_OK)})
+        Scratch.programs.update(self.shells)
+
+    def test_starts_are_read_in_the_order_made_whatever_their_process_ids(self):
+        """Started one after another, each copy of the stand-in with its process id ($$) written
+        as the next of PIDS, under the system's sh and each bash: read_starts gives them in the
+        order they were started."""
+        for shell in self.shells:
+            with self.subTest(shell=shell):
+                folder = Scratch.folder("stand-in-order")
+                bin_dir = stand_in(folder, "nonzero")
+                text = (bin_dir / "git").read_text(encoding="utf-8")
+                env = child_environment(bin_dir, {})
+                for index, pid in enumerate(self.PIDS):
+                    copy = bin_dir / f"git-{index}"
+                    copy.write_text(text.replace("$$", str(pid)), encoding="utf-8")
+                    out, err = start_stand_in([shell, copy, "start", str(index)], folder,
+                                              env).communicate(timeout=60)
+                    self.assertIn("mode nonzero refuses: start", err, out)
+                self.assertEqual([start.argv for start in read_starts(folder)],
+                                 [["start", str(index)] for index in range(len(self.PIDS))],
+                                 "the starts were not read in the order they were made")
+
+    def test_starts_made_at_once_each_keep_a_record_of_their_own(self):
+        """Sixteen starts at once under the system's sh and each bash, each holding a GIT_
+        variable of 8,000 characters: each record is whole, each is read once, and they take
+        the numbers 1 to 16."""
+        long = "x" * 8000
+        for shell in self.shells:
+            with self.subTest(shell=shell):
+                folder = Scratch.folder("stand-in-at-once")
+                bin_dir = stand_in(folder, "nonzero")
+                env = child_environment(bin_dir, {}, extra={"GIT_TEST_LONG": long})
+                children = [start_stand_in([shell, bin_dir / "git", "at-once", str(index)],
+                                           folder, env) for index in range(16)]
+                for child in children:
+                    child.communicate(timeout=60)
+                starts = read_starts(folder)
+                self.assertEqual(sorted(path.name for path in (folder / "records").iterdir()),
+                                 sorted(str(number) for number in range(1, 17)))
+                self.assertEqual(sorted(start.argv[1] for start in starts),
+                                 sorted(str(index) for index in range(16)))
+                self.assertEqual([start.argv[0] for start in starts], ["at-once"] * 16)
+                self.assertEqual([start.git_variables.get("GIT_TEST_LONG") for start in starts],
+                                 [long] * 16, "a record was cut or mixed with another")
 
 
 # ---- the helpers themselves
@@ -1103,9 +1206,13 @@ endforeach()
                                  "the helper left listed variables set")
                 self.assertEqual(run.result, self.KEPT, "the helper did not keep the others as "
                                  "they were")
-                self.assertEqual([start.argv for start in run.starts], [QUERY_ARGS])
-                self.assertEqual({k: v for k, v in run.starts[0].git_variables.items() if v}, {},
-                                 "the list query carried GIT_ variables with a value")
+                # The stand-in first on PATH is git by name and the finder's git both: asked by
+                # name, then by the finder, which first starts it for its version.
+                self.assertEqual([start.argv for start in run.starts],
+                                 [QUERY_ARGS, ["--version"], QUERY_ARGS])
+                self.assertEqual([{k: v for k, v in start.git_variables.items() if v}
+                                  for start in run.starts], [{}, {}, {}],
+                                 "git was started with GIT_ variables with a value")
 
     def test_git_found_only_by_the_finder(self):
         folder = Scratch.folder("cmake-helper-finder")
@@ -1122,6 +1229,130 @@ endforeach()
         self.assertTrue(any(start.query() for start in starts), run.output)
         self.assertEqual(sorted(set(run.result) & set(self.scratch.names)), [])
         self.assertEqual(run.result, self.KEPT)
+
+    def finder_longer(self, label, mode):
+        """A run of the script with the stand-in first on PATH giving git's list, and a second,
+        of the mode, where CMake's finder looks first, with NEWER_NAME set as well: (the run,
+        the second stand-in's starts)."""
+        self.assertNotIn(NEWER_NAME, self.scratch.names, "git now lists the test's extra name")
+        folder = Scratch.folder(f"cmake-helper-{label}-finder")
+        bin_dir = stand_in(folder, mode)
+        run = self.run_script(label, variables_of("every"),
+                              kept={**self.KEPT, NEWER_NAME: "the caller's"},
+                              extra_args=[f"-DCMAKE_PROGRAM_PATH={bin_dir}"])
+        return run, read_starts(folder)
+
+    def test_a_name_only_the_finders_git_lists_is_unset(self):
+        """git by name and the git CMake's finder names differ, and only the finder's lists
+        NEWER_NAME: the helper asks both, and unsets every name on either list."""
+        run, finders = self.finder_longer("finder-longer", "longer")
+        self.assertEqual(run.code, 0, run.output)
+        self.assertTrue(any(start.query() for start in run.starts), run.output)
+        self.assertTrue(any(start.query() for start in finders),
+                        "the helper did not ask the git the finder names for its list")
+        self.assertNotIn(NEWER_NAME, run.result,
+                         "a name only the finder's git lists was left set")
+        self.assertEqual(run.result, self.KEPT)
+        self.assertEqual([start.text() for start in run.starts + finders
+                          if {k: v for k, v in start.git_variables.items() if v}], [],
+                         "git was started with GIT_ variables with a value")
+
+    def test_a_finders_git_without_a_list_stops_the_script(self):
+        """git by name gives its list, and the git the finder names cannot: the script stops
+        with the helper's message for it, naming that git."""
+        modes = [mode for mode in HELPER_FAILURES if mode != "notfound"] + ["killed-SEGV"]
+        runs = in_parallel([lambda mode=mode: (mode, *self.finder_longer(f"finder-{mode}", mode))
+                            for mode in modes])
+        for mode, run, finders in runs:
+            with self.subTest(mode=mode):
+                said = UNFINISHED if mode.startswith("killed-") else (CMAKE_SAID[mode],)
+                errors = cmake_errors(run.output)
+                self.assertTrue(all(text in errors for text in said) and
+                                "cmake-helper-finder-" in errors,
+                                f"the helper did not stop with its message for the finder's git "
+                                f"of mode {mode}: {errors or run.output[-600:]}")
+                self.assertNotEqual(run.code, 0, run.output)
+                self.assertTrue(any(start.query() for start in finders), run.output)
+
+    def root_run(self, label, mode="ok", new=True, var=False, camel=False):
+        """A run of the script with NEWER_NAME set and a stand-in of mode "longer" in the folder
+        GIT_ROOT names, as a variable of the environment or, with var, given with -D; with
+        camel, a second where the environment's Git_ROOT points; and with new, CMP0144 made NEW
+        where a policy version leaves it unset, as it is for the fetched code's finder: (the
+        run, the GIT_ROOT stand-in's starts, the Git_ROOT one's)."""
+        self.assertNotIn(NEWER_NAME, self.scratch.names, "git now lists the test's extra name")
+        upper = Scratch.folder(f"cmake-helper-{label}-upper-root")
+        stand_in(upper, "longer")
+        kept = {**self.KEPT, NEWER_NAME: "the caller's"}
+        extra_args = ["-DCMAKE_POLICY_DEFAULT_CMP0144=NEW"] if new else []
+        if var:
+            extra_args.append(f"-DGIT_ROOT={upper}")
+        else:
+            kept["GIT_ROOT"] = str(upper)
+        camel_folder = None
+        if camel:
+            camel_folder = Scratch.folder(f"cmake-helper-{label}-camel-root")
+            stand_in(camel_folder, "longer")
+            kept["Git_ROOT"] = str(camel_folder)
+        run = self.run_script(label, variables_of("every"), mode=mode, kept=kept,
+                              extra_args=extra_args)
+        run.kept = kept
+        return run, read_starts(upper), read_starts(camel_folder) if camel else []
+
+    def test_a_name_only_the_git_root_git_lists_is_unset(self):
+        """Where CMP0144 is NEW for the fetched code, its finder names the git in the folder
+        GIT_ROOT points at before git by name: the helper's finder names it too, and asks it,
+        with no git started with GIT_ROOT or any other GIT_ variable that has a value."""
+        run, upper, _ = self.root_run("upper-root")
+        self.assertEqual(run.code, 0, run.output)
+        self.assertTrue(any(start.query() for start in run.starts), run.output)
+        self.assertTrue(any(start.query() for start in upper),
+                        "the helper did not ask the git in the folder GIT_ROOT points at")
+        self.assertNotIn(NEWER_NAME, run.result,
+                         "a name only the GIT_ROOT git lists was left set")
+        self.assertEqual(run.result, {**self.KEPT, "GIT_ROOT": run.kept["GIT_ROOT"]})
+        self.assertEqual([start.text() for start in run.starts + upper
+                          if {k: v for k, v in start.git_variables.items() if v}], [],
+                         "git was started with GIT_ variables with a value")
+
+    def test_with_no_git_by_name_the_git_root_git_is_asked(self):
+        """No git on PATH, and CMP0144 NEW for the fetched code: the git in the folder GIT_ROOT
+        points at is the one the fetched code's finder names, so the helper's finds it, asks
+        it and clears its names, and does not take the machine for one without git."""
+        run, upper, _ = self.root_run("upper-root-no-git", mode="notfound")
+        self.assertEqual(run.code, 0, run.output)
+        self.assertNotIn("git environment: no git can be started", flat(run.output))
+        self.assertTrue(any(start.query() for start in upper),
+                        "the helper did not ask the git in the folder GIT_ROOT points at")
+        self.assertEqual(sorted(set(run.result) & {*self.scratch.names, NEWER_NAME}), [],
+                         "the helper left set names the GIT_ROOT git lists")
+        self.assertEqual(run.result, {**self.KEPT, "GIT_ROOT": run.kept["GIT_ROOT"]})
+        self.assertEqual([start.text() for start in upper
+                          if {k: v for k, v in start.git_variables.items() if v}], [],
+                         "git was started with GIT_ variables with a value")
+
+    def test_the_finder_searches_the_roots_as_the_fetched_codes_does(self):
+        """With CMP0144 left unset, as the fetched code's policy versions leave it, its finder
+        searches no GIT_ROOT, of the environment or given with -D, and the helper's does not
+        either: git by name is the git it names, and the GIT_ROOT git is never started. Where
+        CMP0144 is NEW, with Git_ROOT and GIT_ROOT both set, the finder searches Git_ROOT first,
+        and the helper's names that git too."""
+        cases = [("unset-env", dict(new=False)), ("unset-var", dict(new=False, var=True)),
+                 ("new-both", dict(camel=True))]
+        runs = in_parallel([lambda label=label, how=how: (label, *self.root_run(label, **how))
+                            for label, how in cases])
+        for label, run, upper, camel in runs:
+            with self.subTest(case=label):
+                self.assertEqual(run.code, 0, run.output)
+                self.assertEqual([start.text() for start in upper], [],
+                                 "the git in the folder GIT_ROOT points at was started")
+                if label == "new-both":
+                    self.assertTrue(any(start.query() for start in camel),
+                                    "the helper did not ask the git Git_ROOT points at")
+                    self.assertNotIn(NEWER_NAME, run.result)
+                else:
+                    self.assertEqual(run.result, run.kept,
+                                     "the helper changed what git by name does not list")
 
     def test_no_git_to_start_keeps_everything(self):
         for label, extra in (("no-git", ["-DCMAKE_DISABLE_FIND_PACKAGE_Git=ON"]),
@@ -1710,17 +1941,17 @@ class Completeness(unittest.TestCase):
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_the_tests_own_starts_are_checked(self):
-        """This test is not scanned: each process it starts is started in own_query, own_git or
-        run_child, which check first, and each call into git_env is the body of a lambda in
-        Helper, the form in which Helper gives its calls to in_process to check first, or is in
-        test_only_a_git_command_list_is_run, whose calls start nothing. The check goes by the
-        names of the module and of the innermost enclosing function as written, so it catches
-        the direct slip and not a start reached by another name or through another module: a
-        nested function given an allowed name, an alias (sp = subprocess), getattr, __import__,
-        sys.modules or a module it does not know all get past it, and it does not see whether
-        each such lambda reaches in_process."""
+        """This test is not scanned: each process it starts is started in own_query, own_git,
+        run_child or start_stand_in, which check first, and each call into git_env is the body
+        of a lambda in Helper, the form in which Helper gives its calls to in_process to check
+        first, or is in test_only_a_git_command_list_is_run, whose calls start nothing. The
+        check goes by the names of the module and of the innermost enclosing function as
+        written, so it catches the direct slip and not a start reached by another name or
+        through another module: a nested function given an allowed name, an alias (sp =
+        subprocess), getattr, __import__, sys.modules or a module it does not know all get past
+        it, and it does not see whether each such lambda reaches in_process."""
         tree = ast.parse((REPO_ROOT / self.SELF).read_text(encoding="utf-8"))
-        starting = {"own_query", "own_git", "run_child"}
+        starting = {"own_query", "own_git", "run_child", "start_stand_in"}
         problems = []
 
         def visit(node, scopes):
@@ -1744,6 +1975,7 @@ class Completeness(unittest.TestCase):
                 visit(child, inner)
         visit(tree, [])
         for name, check in (("own_git", "check_child"), ("run_child", "check_child"),
+                            ("start_stand_in", "check_child"),
                             ("in_process", "check_child"), ("own_git", "check_own_environment"),
                             ("own_query", "without_git_variables")):
             function = next(node for node in ast.walk(tree)
@@ -2322,12 +2554,13 @@ class CMakeConfigure(unittest.TestCase):
                                  + "\n".join(run.output.splitlines()[-20:]))
         return sources
 
-    def configure(self, label, tree, variables=None, mode="ok", path=None, extra=()):
+    def configure(self, label, tree, variables=None, mode="ok", path=None, extra=(), env=None):
         build = Scratch.root / "cmake" / f"build-{label}"
         self.assertFalse(build.exists())
         argv = [self.cmake, "-S", str(tree), "-B", str(build), *self.generator, *self.OPTIONS,
                 *self.sources, *extra]
-        run = run_child(f"cmake-{label}", argv, tree, variables, mode=mode, path=path)
+        run = run_child(f"cmake-{label}", argv, tree, variables, mode=mode, path=path,
+                        extra=env)
         found = self.VERSION.search(run.output)
         run.version_line = found.group(0) if found else None
         commands = build / "compile_commands.json"
@@ -2428,6 +2661,136 @@ class CMakeConfigure(unittest.TestCase):
             self.assertTrue(any(start.query() for start in run.starts),
                             "the helper did not ask the git the finder found for the list")
 
+    def test_a_name_only_the_finders_git_lists_reaches_no_git(self):
+        """git by name gives git's list, and the git CMake's finder names, which the fetched
+        code starts, lists NEWER_NAME as well, as a git of another version would: none of the
+        finder's git's starts holds NEWER_NAME or a name on git's list."""
+        self.assertNotIn(NEWER_NAME, Scratch.names, "git now lists the test's extra name")
+        folder = Scratch.root / "cmake" / "finder-longer"
+        folder.mkdir()
+        bin_dir = stand_in(folder, "longer")
+        run = self.configure("finder-longer", self.with_git, variables_of("dir-tree"),
+                             extra=[f"-DCMAKE_PROGRAM_PATH={bin_dir}"],
+                             env={NEWER_NAME: "the caller's"})
+        finders = read_starts(folder)
+        problems = []
+        if run.code != 0:
+            problems.append("the configure failed")
+        if not any(start.argv[:1] == ["describe"] for start in finders):
+            problems.append("the finder's git was not started for the fetched code's `git "
+                            "describe`, so this test no longer shows the git it starts")
+        held = [start.text() for start in finders if NEWER_NAME in start.git_variables]
+        if held:
+            problems.append(f"the git the finder names, which the fetched code starts, was "
+                            f"started with {NEWER_NAME}, which only its list holds:\n  " +
+                            "\n  ".join(held))
+        carried = [start.text() for start in run.starts + finders if start.variables]
+        if carried:
+            problems.append("git was started with git's repository-location variables:\n  " +
+                            "\n  ".join(carried))
+        if run.change:
+            problems.append(run.change)
+        if problems:
+            self.fail(run.report(problems))
+
+    # With no git by name, CMake's finder is kept out of the system's folders too, where a git
+    # may be.
+    NO_SYSTEM_GIT = "-DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=FALSE"
+
+    def root_configure(self, label, mode="ok", new=True, var=False):
+        """A configure with dir-tree's variables and NEWER_NAME set, and a stand-in of mode
+        "longer" in the folder GIT_ROOT names, as a variable of the environment or, with var,
+        given with -D; with new, CMP0144 made NEW where a policy version leaves it unset, as the
+        fetched code's do, so that its finder searches GIT_ROOT; with mode "notfound", no git on
+        PATH and CMake's finder kept out of the system's folders: (the run, the GIT_ROOT
+        stand-in's starts)."""
+        self.assertNotIn(NEWER_NAME, Scratch.names, "git now lists the test's extra name")
+        upper = Scratch.root / "cmake" / f"{label}-upper-root"
+        upper.mkdir()
+        stand_in(upper, "longer")
+        env = {NEWER_NAME: "the caller's"}
+        extra = ["-DCMAKE_POLICY_DEFAULT_CMP0144=NEW"] if new else []
+        if var:
+            extra.append(f"-DGIT_ROOT={upper}")
+        else:
+            env["GIT_ROOT"] = str(upper)
+        if mode == "notfound":
+            extra.append(self.NO_SYSTEM_GIT)
+        run = self.configure(label, self.with_git, variables_of("dir-tree"), mode=mode,
+                             extra=extra, env=env)
+        return run, read_starts(upper)
+
+    @staticmethod
+    def root_problems(run, upper, listed=True):
+        """What no configure may do: fail, start a git with a name on git's list set, or with
+        NEWER_NAME where the GIT_ROOT git is the one whose list is taken (listed), or change the
+        caller."""
+        problems = [] if run.code == 0 else ["the configure failed"]
+        held = [start.text() for start in run.starts + upper
+                if (listed and NEWER_NAME in start.git_variables) or start.variables]
+        if held:
+            problems.append(f"git was started with {NEWER_NAME}, which only the GIT_ROOT git "
+                            "lists, or with git's repository-location variables:\n  " +
+                            "\n  ".join(held))
+        if run.change:
+            problems.append(run.change)
+        return problems
+
+    def test_a_name_only_the_git_root_git_lists_reaches_no_git(self):
+        """CMP0144 NEW for the fetched code, so its finder names the git in the folder GIT_ROOT
+        points at before git by name, which answers: the fetched code starts that git, as it
+        does without the helper, the helper has asked it, and NEWER_NAME, which only its list
+        holds, reaches no start of any git."""
+        run, upper = self.root_configure("upper-root")
+        problems = self.root_problems(run, upper)
+        if not any(start.query() for start in upper):
+            problems.append("the helper did not ask the git in the folder GIT_ROOT points at")
+        if not any(start.argv[:1] == ["describe"] for start in upper):
+            problems.append("the fetched code did not start the git in the folder GIT_ROOT "
+                            "points at, which its finder names first")
+        if problems:
+            self.fail(run.report(problems))
+
+    def test_with_no_git_by_name_the_git_root_git_is_found_and_asked(self):
+        """CMP0144 NEW for the fetched code, no git on PATH, CMake's finder kept out of the
+        system's folders, and a git in the folder GIT_ROOT points at: the fetched code's finder
+        names it, so the helper's finds it, asks it and clears its names, and does not say that
+        no git can be started."""
+        run, upper = self.root_configure("upper-root-no-git", mode="notfound")
+        problems = self.root_problems(run, upper)
+        if self.NOTHING in flat(run.output):
+            problems.append(f"the configure said {self.NOTHING!r}")
+        if not any(start.query() for start in upper):
+            problems.append("the helper did not ask the git in the folder GIT_ROOT points at")
+        if not any(start.argv[:1] == ["describe"] for start in upper):
+            problems.append("the fetched code did not start the git in the folder GIT_ROOT "
+                            "points at, so this test no longer shows the git it starts")
+        if problems:
+            self.fail(run.report(problems))
+
+    def test_git_root_steers_the_helper_only_where_it_steers_the_fetched_code(self):
+        """CMP0144 left unset, as the fetched code's policy versions leave it, so its finder
+        searches no GIT_ROOT: given with -D, with git by name, the fetched code starts git by
+        name and the GIT_ROOT git is never started; of the environment, with no git on PATH and
+        the finder kept out of the system's folders, no git is started at all and the configure
+        says so."""
+        runs = in_parallel([lambda: self.root_configure("upper-root-var", new=False, var=True),
+                            lambda: self.root_configure("upper-root-unset-no-git", new=False,
+                                                        mode="notfound")], CMAKE_JOBS)
+        for (run, upper), by_name in zip(runs, (True, False)):
+            with self.subTest(case=run.label):
+                problems = self.root_problems(run, upper, listed=False)
+                if upper:
+                    problems.append("the git in the folder GIT_ROOT points at was started:\n  " +
+                                    "\n  ".join(start.text() for start in upper))
+                if by_name and not any(start.argv[:1] == ["describe"] for start in run.starts):
+                    problems.append("the fetched code did not start git by name")
+                if not by_name and (run.starts or self.NOTHING not in flat(run.output)):
+                    problems.append(f"a git was started, or the configure did not say "
+                                    f"{self.NOTHING!r}")
+                if problems:
+                    self.fail(run.report(problems))
+
     def test_no_list_stops_the_configure(self):
         modes = [mode for mode in HELPER_FAILURES if mode != "notfound"]
         runs = in_parallel([lambda mode=mode: (mode, self.configure(
@@ -2503,6 +2866,38 @@ class CMakeConfigure(unittest.TestCase):
             problems.append("it took a git that exists for no git")
         if problems:
             self.fail(run.report(problems))
+
+    def test_a_finders_git_that_cannot_be_started_stops_the_configure(self):
+        """git by name gives its list, and the git the finder names, given as GIT_EXECUTABLE,
+        exists and cannot be started: a file that is not a program, or a directory. The
+        configure stops with the helper's message naming that git, and starts no git but for
+        the list by name."""
+        folder = Scratch.root / "cmake" / "unstartable-with-git-by-name"
+        (folder / "directory" / "git").mkdir(parents=True)
+        (folder / "file").mkdir()
+        (folder / "file" / "git").write_text("not a program\n", encoding="utf-8")
+        (folder / "file" / "git").chmod(0o644)
+        runs = in_parallel([lambda kind=kind: self.configure(
+            f"unstartable-{kind}-with-git-by-name", self.with_git, variables_of("dir-tree"),
+            extra=[f"-DGIT_EXECUTABLE={folder / kind / 'git'}"])
+            for kind in ("file", "directory")], CMAKE_JOBS)
+        for kind, run in zip(("file", "directory"), runs):
+            with self.subTest(case=kind):
+                unstartable = folder / kind / "git"
+                errors = cmake_errors(run.output)
+                problems = []
+                if run.code == 0:
+                    problems.append("the configure went on and succeeded")
+                if not all(said in errors for said in UNFINISHED) or str(unstartable) not in errors:
+                    problems.append(f"it did not stop with a CMake Error naming {unstartable} "
+                                    f"and saying {UNFINISHED!r}")
+                if [start.argv for start in run.starts] != [QUERY_ARGS]:
+                    problems.append("git was started other than once, for the list by name:\n  " +
+                                    "\n  ".join(start.text() for start in run.starts))
+                if run.change:
+                    problems.append(run.change)
+                if problems:
+                    self.fail(run.report(problems))
 
     def test_a_tree_without_the_helper_stops_at_the_include(self):
         """Without cmake/ItchGitEnv.cmake the configure stops at its include, with the stop's

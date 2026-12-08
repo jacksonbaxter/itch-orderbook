@@ -1148,8 +1148,8 @@
       "mutations": [
         {
           "file": "cmake/ItchGitEnv.cmake",
-          "old": "    find_package(Git QUIET)\n    if(GIT_EXECUTABLE AND EXISTS \"${GIT_EXECUTABLE}\")\n",
-          "new": "    if(FALSE)\n"
+          "old": "    find_package(Git QUIET)\n    cmake_policy(POP)\n    if(GIT_EXECUTABLE AND EXISTS \"${GIT_EXECUTABLE}\")\n",
+          "new": "    cmake_policy(POP)\n    if(FALSE)\n"
         }
       ],
       "command": [
@@ -1455,6 +1455,154 @@
       ],
       "expect": {
         "signature": "^FAIL: test_test_check_predictions_rewordings \\(",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-path-list-only",
+      "breaks": "cmake/ItchGitEnv.cmake no longer asks the git CMake's finder names when git answers by name, so a name only the finder's git lists, as a git of another version does, stays set for the git the fetched code starts",
+      "check": "test_git_env.py, CMakeConfigure: a name only the finder's git lists reaches no git",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    if(NOT GIT_EXECUTABLE OR NOT EXISTS \"${GIT_EXECUTABLE}\")\n      break()\n",
+          "new": "    if(TRUE)\n      break()\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_name_only_the_finders_git_lists_reaches_no_git",
+        "CMakeHelper.test_a_name_only_the_finders_git_lists_is_unset"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_name_only_the_finders_git_lists_reaches_no_git \\((?:(?!^FAIL: )[\\s\\S])*?^the\\ git\\ the\\ finder\\ names,\\ which\\ the\\ fetched\\ code\\ starts,\\ was\\ started\\ with\\ GIT_ZQ_NEWER_NAME,\\ which\\ only\\ its\\ list\\ holds:$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-finders-git-killed-carries-on",
+      "breaks": "cmake/ItchGitEnv.cmake takes a list query to the git CMake's finder names that could not be started or did not run to an end, once git by name has given its list, for no answer, so the configure goes on with only the names git by name lists",
+      "check": "test_git_env.py, CMakeHelper: a finder's git without a list stops the script; CMakeConfigure: a finder's git that cannot be started stops the configure",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    if(NOT status MATCHES \"^[0-9]+$\")\n      message(FATAL_ERROR \"git environment: `${git} rev-parse --local-env-vars` could not be \"\n        \"started or did not run to an end (${status}), so the list of the git the finder names \"\n        \"could not be had and nothing was cleared\")\n    endif()\n",
+          "new": "    if(NOT status MATCHES \"^[0-9]+$\")\n      break()\n    endif()\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeHelper.test_a_finders_git_without_a_list_stops_the_script",
+        "CMakeConfigure.test_a_finders_git_that_cannot_be_started_stops_the_configure"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_finders_git_without_a_list_stops_the_script \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ helper\\ did\\ not\\ stop\\ with\\ its\\ message\\ for\\ the\\ finder's\\ git\\ of\\ mode\\ killed\\-SEGV:\\ [\\s\\S]*?^FAIL: test_a_finders_git_that_cannot_be_started_stops_the_configure \\((?:(?!^FAIL: )[\\s\\S])*?^the\\ configure\\ went\\ on\\ and\\ succeeded$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-git-root-unseen",
+      "breaks": "cmake/ItchGitEnv.cmake no longer gives its finder the environment's GIT_ROOT, which it set aside, so where CMP0144 is NEW for the fetched code the helper's finder does not search the folder GIT_ROOT names, which the fetched code's searches before PATH. With git by name, the helper's finder names git by name, which the fetched code then starts in place of the GIT_ROOT git: the GIT_ROOT git is neither asked nor started, and the name only its list holds is not cleared, so the fetched code starts git by name with it set. With no git by name or in the system's folders, the helper's finder names none and the helper says no git can be started, and the fetched code's finder names the GIT_ROOT git, whose describe then runs with GIT_DIR and git's other variables set",
+      "check": "test_git_env.py, CMakeConfigure: a name only the GIT_ROOT git lists reaches no git; with no git by name the GIT_ROOT git is found and asked",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    set(GIT_ROOT ${GIT_ROOT} ${env_root} ${aside_root})\n",
+          "new": ""
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_a_name_only_the_git_root_git_lists_reaches_no_git",
+        "CMakeConfigure.test_with_no_git_by_name_the_git_root_git_is_found_and_asked",
+        "CMakeHelper.test_a_name_only_the_git_root_git_lists_is_unset",
+        "CMakeHelper.test_with_no_git_by_name_the_git_root_git_is_asked"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_name_only_the_git_root_git_lists_reaches_no_git \\((?:(?!^FAIL: )[\\s\\S])*?^git\\ was\\ started\\ with\\ GIT_ZQ_NEWER_NAME,(?:(?!^FAIL: )[\\s\\S])*?^the\\ fetched\\ code\\ did\\ not\\ start\\ the\\ git\\ in\\ the\\ folder\\ GIT_ROOT\\ points\\ at,\\ which\\ its\\ finder\\ names\\ first$[\\s\\S]*?^FAIL: test_with_no_git_by_name_the_git_root_git_is_found_and_asked \\((?:(?!^FAIL: )[\\s\\S])*?^\\ \\ `git\\ describe`\\ started\\ with\\ GIT_DIR=",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-finder-under-the-project-policy",
+      "breaks": "cmake/ItchGitEnv.cmake runs its find_package(Git) under the project's policies, where CMP0144 is NEW, and not under policy version 3.18, mimalloc's, where it is left unset as it is for the fetched code's finder. So a GIT_ROOT given with -D steers the helper's finder, which names the GIT_ROOT git, and the fetched code is then given that git in place of git by name, the one its own finder names",
+      "check": "test_git_env.py, CMakeConfigure: GIT_ROOT steers the helper only where it steers the fetched code",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    cmake_policy(PUSH)\n    cmake_policy(VERSION 3.18)\n    find_package(Git QUIET)\n    cmake_policy(POP)\n    if(GIT_EXECUTABLE AND EXISTS",
+          "new": "    cmake_policy(PUSH)\n    find_package(Git QUIET)\n    cmake_policy(POP)\n    if(GIT_EXECUTABLE AND EXISTS"
+        },
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    cmake_policy(PUSH)\n    cmake_policy(VERSION 3.18)\n    find_package(Git QUIET)\n    cmake_policy(POP)\n    if(NOT GIT_EXECUTABLE OR",
+          "new": "    cmake_policy(PUSH)\n    find_package(Git QUIET)\n    cmake_policy(POP)\n    if(NOT GIT_EXECUTABLE OR"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeConfigure.test_git_root_steers_the_helper_only_where_it_steers_the_fetched_code",
+        "CMakeHelper.test_the_finder_searches_the_roots_as_the_fetched_codes_does"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_git_root_steers_the_helper_only_where_it_steers_the_fetched_code \\((?:(?!^FAIL: )[\\s\\S])*?^the\\ git\\ in\\ the\\ folder\\ GIT_ROOT\\ points\\ at\\ was\\ started:$(?:(?!^FAIL: )[\\s\\S])*?^the\\ fetched\\ code\\ did\\ not\\ start\\ git\\ by\\ name$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-cmake-git-env-git-root-before-git-root-camel",
+      "breaks": "cmake/ItchGitEnv.cmake gives its finder the GIT_ROOT it set aside without the environment's Git_ROOT before it, so where both are set and CMP0144 is NEW the helper's finder searches GIT_ROOT's folder before Git_ROOT's and names the GIT_ROOT git, where the fetched code's finder, which searches Git_ROOT first, names the Git_ROOT git",
+      "check": "test_git_env.py, CMakeHelper: the finder searches the roots as the fetched code's does",
+      "mutations": [
+        {
+          "file": "cmake/ItchGitEnv.cmake",
+          "old": "    set(GIT_ROOT ${GIT_ROOT} ${env_root} ${aside_root})\n",
+          "new": "    set(GIT_ROOT ${GIT_ROOT} ${aside_root})\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "CMakeHelper.test_the_finder_searches_the_roots_as_the_fetched_codes_does"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_finder_searches_the_roots_as_the_fetched_codes_does \\(.*\\) \\(case='new\\-both'\\)$(?:(?!^FAIL: )[\\s\\S])*?: the\\ git\\ in\\ the\\ folder\\ GIT_ROOT\\ points\\ at\\ was\\ started$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "tooling-git-env-test-starts-read-by-process-id",
+      "breaks": "test_git_env.py's stand-in git names each start's record by its process id again, appending to that file, and read_starts reads the records in the order of their names as text, as before the fix: starts whose process ids are not in that order, as when the ids come round again, are read out of the order they were made",
+      "check": "test_git_env.py, StandIn: starts are read in the order made whatever their process ids",
+      "mutations": [
+        {
+          "file": "scripts/test_git_env.py",
+          "old": "# Each start's record is a file of its own, named by the next number free in the records folder,\n# which it takes by creating that file under noclobber: the shell opens it O_EXCL, so of starts\n# at once one gets each number. Numbered so, and not by process id, which comes round again,\n# the records read in number order are in the order made; starts made at once, in the order\n# they took their numbers.\nn=0\nfor taken in \"@RECORDS@\"/*; do\n  if test -e \"$taken\"; then n=$((n + 1)); fi\ndone\nset -C\nn=$((n + 1))\nuntil { printf '%s@RS@\\\\n' \"$rec\" >\"@RECORDS@/$n\"; } 2>/dev/null; do\n  n=$((n + 1))\n  if test \"$n\" -gt 100000; then echo \"stand-in git: no record could be made\" >&2; exit 96; fi\ndone\nset +C\n",
+          "new": "printf '%s@RS@\\\\n' \"$rec\" >>\"@RECORDS@/$$\"\n"
+        },
+        {
+          "file": "scripts/test_git_env.py",
+          "old": "    for path in sorted(records.iterdir(), key=lambda path: int(path.name)) \\\n",
+          "new": "    for path in sorted(records.iterdir()) \\\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_git_env.py",
+        "StandIn.test_starts_are_read_in_the_order_made_whatever_their_process_ids"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_starts_are_read_in_the_order_made_whatever_their_process_ids \\(.*\\) \\(shell='[^']*'\\)$(?:(?!^FAIL: )[\\s\\S])*?: the\\ starts\\ were\\ not\\ read\\ in\\ the\\ order\\ they\\ were\\ made$",
         "exit": 1
       }
     }

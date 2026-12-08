@@ -200,6 +200,28 @@
       }
     },
     {
+      "id": "commitids-whole-history-not-required",
+      "breaks": "check_commit_ids.py takes --whole-history and no longer acts on it, so with it, as CI's step runs it, a shallow clone or a copy without .git passes, its last line saying the history was not checked, where it should fail",
+      "check": "test_commit_ids.py Check.test_with_whole_history_asked_a_shallow_clone_or_a_copy_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "    if args.whole_history and state in (commit_ids.NO_GIT, commit_ids.SHALLOW):\n",
+          "new": "    if False:\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_with_whole_history_asked_a_shallow_clone_or_a_copy_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_with_whole_history_asked_a_shallow_clone_or_a_copy_fails ",
+        "exit": 1
+      }
+    },
+    {
       "id": "commitids-map-unsorted-taken",
       "breaks": "commit_ids.py reads a map whose rows are not sorted by cited_id, refusing only a row given twice in a row",
       "check": "test_commit_ids.py Map.test_an_unsorted_map_is_refused",

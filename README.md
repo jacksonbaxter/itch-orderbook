@@ -45,7 +45,7 @@ On its bar's day, 30 October 2019, the strict decode (T-PARSE-3) is met, at 115.
 Of the 41 targets in [RESULTS.md's summary](RESULTS.md#summary), 16 are met, 20 are missed and 5 have no verdict.
 <!-- verdict count: end -->
 
-The GitHub Actions workflow in `.github/workflows/ci.yml` builds the release preset and runs every unit test on x86-64 Linux with GCC and Clang, arm64 Linux with GCC and arm64 macOS with Clang, and builds the parser and the demo's engine with Emscripten. The sanitizers, clang-tidy and the fault matrix run in `scripts/check.sh`, not in CI. The working record, [docs/NOTES.md](docs/NOTES.md), says what the first runs on GitHub found, under "CI's first runs on GitHub, 2026-11-04".
+The GitHub Actions workflow in `.github/workflows/ci.yml` builds the release preset and runs every unit test on x86-64 Linux with GCC and Clang, arm64 Linux with GCC and arm64 macOS with Clang, builds the parser and the demo's engine with Emscripten, and on a clone with the whole history runs `scripts/check_commit_ids.py`, which checks the commit ids the records cite against that history and `scripts/commit_ids.csv`. The sanitizers, clang-tidy and the fault matrix run in `scripts/check.sh`, not in CI. The working record, [docs/NOTES.md](docs/NOTES.md), says what the first runs on GitHub found, under "CI's first runs on GitHub, 2026-11-04".
 
 ## Build and test
 

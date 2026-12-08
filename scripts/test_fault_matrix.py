@@ -645,13 +645,81 @@ class Matrix(unittest.TestCase):
                       "the page does not state the bound")
         self.assertIn("Every text cell of a row (What it breaks, Check that must catch it, "
                       "Injected in and Signature seen), and each control failure line, is written "
-                      "on one line. Each run of white space is one space. Each `|` is written "
-                      "`\\|`, each `*` `\\*` and each backtick `'`; inside a code-formatted cell, "
-                      "`\\*` shows as written. A character that is not printable, and each "
+                      "on one line. Each run of white space is one space, and white space at the "
+                      "start or end is dropped. Each `|` is written `\\|`, each `*` `\\*` and each "
+                      "backtick `'`; inside a code-formatted cell, `\\*` shows as written. A "
+                      "character that is not printable and not white space, and each "
                       f"`{fm.SHOWN_OPEN}`, is written visibly: `{fm.SHOWN_OPEN}U+`, its code point "
                       f"in hexadecimal, then `{fm.SHOWN_CLOSE}`.", header,
                       "the page does not say what is done to a cell")
+        for said, missing in (
+                ("The text is counted and cut before it is written on one line as above, and the "
+                 "whole text, or each part of a cut one, is then written so on its own.",
+                 "that the text is counted and cut before it is written on one line"),
+                ("So each character counts as one, each of a run of white space among them.",
+                 "that each character counts as one"),
+                ("A character that is not white space shows as one character, as two when it is "
+                 "a `|` or a `*`, and as eight to ten when it is written visibly.",
+                 "what a character counted shows as"),
+                ("A run of white space shows as one space, and as none at the start or end of the "
+                 "text or of a part.", "what a run of white space shows as"),
+                ("A cell can therefore show more than four hundred characters, not counting the "
+                 "marker of a cut, or fewer.", "that a cell can show more than the bound, or fewer")):
+            self.assertIn(said, header, f"the page does not say {missing}")
         self.assertEqual(getattr(fm, "SHOWN", None), SHOWN, "the bound is not the one stated")
+
+    @staticmethod
+    def as_the_page_says(text):
+        """The Signature seen cell of text worked out from the page's opening lines alone: the
+        text counted and cut first, then the whole text, or each part, written on one line."""
+        def written(part):
+            shown = []
+            for character in re.sub(r"\s+", " ", part).strip():
+                if character in "|*":
+                    shown.append("\\" + character)
+                elif character == "`":
+                    shown.append("'")
+                elif character == fm.SHOWN_OPEN or not character.isprintable():
+                    shown.append(f"{fm.SHOWN_OPEN}U+{ord(character):04X}{fm.SHOWN_CLOSE}")
+                else:
+                    shown.append(character)
+            return "".join(shown)
+        if len(text) <= SHOWN:
+            return written(text)
+        left = len(text) - SHOWN
+        unit = "character" if left == 1 else "characters"
+        return (f"{written(text[:SHOWN // 2])} [... {left} {unit} left out ...] "
+                f"{written(text[-(SHOWN // 2):])}")
+
+    def test_a_cell_shows_what_the_page_says_of_its_count(self):
+        """Texts at the bound and either side of it, of |, *, runs of white space across the
+        places a cell is cut, and characters written visibly: each cell is what the page's
+        opening lines say, longer than the bound or shorter, and so is a row's on a page."""
+        o = fm.SHOWN_OPEN
+        cases = [
+            ("four hundred | characters", "|" * SHOWN),
+            ("four hundred and one * characters", "*" * (SHOWN + 1)),
+            ("runs of white space across both places a cell is cut",
+             "a" * 190 + "\t" * 20 + "b" * 200 + "\n " * 15 + "c" * 190),
+            ("characters written visibly in eight, nine and ten characters",
+             "\0" * 300 + "\U000E0001" * 50 + "\U00100000" * 50),
+            ("a text long only in its white space", "a" * 150 + " " * 200 + "b" * 150),
+            ("|, *, a backtick, an escape and an open bracket at the places a cell is cut",
+             "x" * 197 + f"|*`\x1b{o}" + "y" * 300 + f"{o}\x1b`*|" + "z" * 195),
+        ]
+        for label, text in cases:
+            self.assertEqual(fm.excerpt(text), self.as_the_page_says(text),
+                             f"the cell is not what the page's opening lines say of {label}")
+        self.assertEqual(len(fm.excerpt("|" * SHOWN)), 2 * SHOWN)
+        self.assertLess(len(fm.excerpt(cases[4][1])), SHOWN)
+        self.assertEqual(len(fm.excerpt(cases[3][1])), 300 * 8 + 50 * 9 + 50 * 10)
+        label, text = cases[-1]
+        self.printing_fault(text)
+        code, page = self.composed_run()
+        row = next(line for line in page.splitlines() if line.startswith("| `good`"))
+        self.assertTrue(row.endswith(f"| `{self.as_the_page_says(text)}` |"),
+                        f"the page's row is not what its opening lines say of {label}")
+        self.assertEqual(code, 0, self.output)
 
     def test_the_page_says_which_paths_it_writes_as_placeholders(self):
         """The page's opening lines say, in words, which folders it writes as placeholders, and

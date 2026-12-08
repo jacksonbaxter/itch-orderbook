@@ -2122,7 +2122,7 @@
     },
     {
       "id": "matrix-cell-tree-after-a-letter-shown",
-      "breaks": "The tree is replaced only where no letter stands before it, so a match holding -I and the tree's include folder, or a repr's \\n and a path in the tree, shows the tree's path",
+      "breaks": "The tree is replaced only where no letter, digit, underscore, dot or hyphen stands before it, so a match holding -I and the tree's include folder, or a repr's \\n and a path in the tree, shows the tree's path",
       "check": "test_fault_matrix.py, a folder after a letter or an escape is still replaced",
       "mutations": [
         {
@@ -2144,7 +2144,7 @@
     },
     {
       "id": "matrix-cell-temp-in-home-after-a-letter-shown",
-      "breaks": "A temporary folder inside the home folder is replaced only where no letter stands before it, so after -L or \\n it is written as the home folder's placeholder and the rest of its path",
+      "breaks": "A temporary folder inside the home folder is replaced only where no letter, digit, underscore, dot or hyphen stands before it, so after -L or \\n it is written as the home folder's placeholder and the rest of its path",
       "check": "test_fault_matrix.py, a folder after a letter or an escape is still replaced",
       "mutations": [
         {
@@ -2166,7 +2166,7 @@
     },
     {
       "id": "matrix-cell-home-after-a-letter-shown",
-      "breaks": "The home folder is replaced only where no letter stands before it, so a match holding -I and a path under it, or a repr's \\n before one, shows the home folder, and the gates refuse the page",
+      "breaks": "The home folder is replaced only where no letter, digit, underscore, dot or hyphen stands before it, so a match holding -I and a path under it, or a repr's \\n before one, shows the home folder, and the gates refuse the page",
       "check": "test_fault_matrix.py, a folder after a letter or an escape is still replaced",
       "mutations": [
         {
@@ -2425,6 +2425,182 @@
       ],
       "expect": {
         "signature": "^FAIL: test_a_gate_that_exits_refuses_the_page \\([\\s\\S]*?: a\\ gate\\ that\\ exits\\ stops\\ the\\ page\\ check\\ instead\\ of\\ refusing\\ the\\ page$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-ends-dropped-unsaid",
+      "breaks": "The page's opening lines no longer say that white space at the start or end of a cell's text is dropped",
+      "check": "test_fault_matrix.py, the page states its bound in words",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        \"white space is one space, and white space at the start or end is dropped. Each `|` is\",\n",
+          "new": "        \"white space is one space. Each `|` is\",\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_page_states_its_bound_in_words"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_page_states_its_bound_in_words \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ page\\ does\\ not\\ say\\ what\\ is\\ done\\ to\\ a\\ cell$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-count-point-unsaid",
+      "breaks": "The page's opening lines no longer say that a Signature seen text is counted and cut before it is written on one line, and each part then written so on its own",
+      "check": "test_fault_matrix.py, the page states its bound in words",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "        \"between them. The text is counted and cut before it is written on one line as above,\",\n        \"and the whole text, or each part of a cut one, is then written so on its own. So each\",\n",
+          "new": "        \"between them. So each\",\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_page_states_its_bound_in_words"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_page_states_its_bound_in_words \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ page\\ does\\ not\\ say\\ that\\ the\\ text\\ is\\ counted\\ and\\ cut\\ before\\ it\\ is\\ written\\ on\\ one\\ line$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-count-of-one-unsaid",
+      "breaks": "The page's opening lines no longer say that each character counts as one toward the bound, each of a run of white space among them",
+      "check": "test_fault_matrix.py, the page states its bound in words",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": " So each\",\n        \"character counts as one, each of a run of white space among them. A character that is\",\n",
+          "new": "\",\n        \"A character that is\",\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_page_states_its_bound_in_words"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_page_states_its_bound_in_words \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ page\\ does\\ not\\ say\\ that\\ each\\ character\\ counts\\ as\\ one$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-shown-widths-unsaid",
+      "breaks": "The page's opening lines no longer say that a character that is not white space shows as one character, as two when it is a | or a *, and as eight to ten when it is written visibly",
+      "check": "test_fault_matrix.py, the page states its bound in words",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": " A character that is\",\n        \"not white space shows as one character, as two when it is a `|` or a `*`, and as eight\",\n        \"to ten when it is written visibly. A run",
+          "new": "\",\n        \"A run"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_page_states_its_bound_in_words"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_page_states_its_bound_in_words \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ page\\ does\\ not\\ say\\ what\\ a\\ character\\ counted\\ shows\\ as$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-white-space-run-unsaid",
+      "breaks": "The page's opening lines no longer say that a run of white space shows as one space, and as none at the start or end of the text or of a part",
+      "check": "test_fault_matrix.py, the page states its bound in words",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": " A run of white space shows as one space, and as none\",\n        \"at the start or end of the text or of a part. A cell",
+          "new": "\",\n        \"A cell"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_page_states_its_bound_in_words"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_page_states_its_bound_in_words \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ page\\ does\\ not\\ say\\ what\\ a\\ run\\ of\\ white\\ space\\ shows\\ as$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-page-longer-cell-unsaid",
+      "breaks": "The page's opening lines no longer say that a cell can show more than four hundred characters, not counting the marker of a cut, or fewer",
+      "check": "test_fault_matrix.py, the page states its bound in words",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": " A cell can therefore show more than\",\n        f\"{whole} characters, not counting the marker of a cut, or fewer.\",\n",
+          "new": "\",\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_the_page_states_its_bound_in_words"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_the_page_states_its_bound_in_words \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ page\\ does\\ not\\ say\\ that\\ a\\ cell\\ can\\ show\\ more\\ than\\ the\\ bound,\\ or\\ fewer$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-counted-as-written",
+      "breaks": "A Signature seen text is counted as it is written on the page, escaped and with characters written visibly, not before, so a text of four hundred | characters, written as eight hundred, is cut with none left out",
+      "check": "test_fault_matrix.py, a cell shows what the page says of its count",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    if len(text) <= SHOWN:\n        return table_text(text)\n",
+          "new": "    if len(table_text(text)) <= SHOWN:\n        return table_text(text)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_cell_shows_what_the_page_says_of_its_count"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_cell_shows_what_the_page_says_of_its_count \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ cell\\ is\\ not\\ what\\ the\\ page's\\ opening\\ lines\\ say\\ of\\ four\\ hundred\\ \\|\\ characters$",
+        "exit": 1
+      }
+    },
+    {
+      "id": "matrix-cell-counted-after-white-space",
+      "breaks": "A Signature seen text is counted after each run of its white space is made one space, not before, so a text over four hundred characters long only for its white space is shown whole",
+      "check": "test_fault_matrix.py, a cell shows what the page says of its count",
+      "mutations": [
+        {
+          "file": "scripts/fault_matrix.py",
+          "old": "    if len(text) <= SHOWN:\n        return table_text(text)\n",
+          "new": "    if len(\" \".join(text.split())) <= SHOWN:\n        return table_text(text)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_fault_matrix.py",
+        "Matrix.test_a_cell_shows_what_the_page_says_of_its_count"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_cell_shows_what_the_page_says_of_its_count \\((?:(?!^FAIL: )[\\s\\S])*?: the\\ cell\\ is\\ not\\ what\\ the\\ page's\\ opening\\ lines\\ say\\ of\\ a\\ text\\ long\\ only\\ in\\ its\\ white\\ space$",
         "exit": 1
       }
     }
