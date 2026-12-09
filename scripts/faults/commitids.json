@@ -707,13 +707,13 @@
     },
     {
       "id": "commitids-json-unparsed-taken",
-      "breaks": "check_commit_ids.py passes over docs/numbers.json or a JSON fixture that does not parse, holding nothing in it and saying nothing",
+      "breaks": "check_commit_ids.py passes over a JSON file of the id positions that does not parse, saying nothing, and holds no id in it where it is the record, docs/numbers.json or a JSON fixture",
       "check": "test_commit_ids.py Check.test_a_json_file_that_does_not_parse_fails",
       "mutations": [
         {
           "file": "scripts/check_commit_ids.py",
-          "old": "                malformed.append((\"json\", relative, f\"does not parse: {error}\"))\n",
-          "new": "                pass\n"
+          "old": "        malformed.append((\"json\", relative, f\"does not parse: {error}\"))\n",
+          "new": "        pass\n"
         }
       ],
       "command": [
@@ -1147,13 +1147,123 @@
     },
     {
       "id": "commitids-json-key-twice-kept-last",
-      "breaks": "commit_ids.json_document reads a JSON text as json.loads does, keeping the last of two keys of one object in silence, so a key written twice in a JSON file of the id positions hides its first value, malformed or not, from check_commit_ids.py and review_report.py",
+      "breaks": "commit_ids.json_document reads a JSON text as json.loads does, keeping the last of two keys of one object in silence, so neither check_commit_ids.py nor, in scripts/final_review.json, review_report.py refuses a key written twice in a JSON file of the id positions; in the files whose values they read, the record, docs/numbers.json and the JSON fixtures, its first value, malformed or not, is hidden from them",
       "check": "test_commit_ids.py Check.test_a_key_twice_in_one_object_of_a_json_file_fails",
       "mutations": [
         {
           "file": "scripts/commit_ids.py",
-          "old": "    return json.loads(text, object_pairs_hook=pairs)\n",
-          "new": "    return json.loads(text)\n"
+          "old": "        return nested(json.loads(text, object_pairs_hook=pairs))\n",
+          "new": "        return nested(json.loads(text))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_key_twice_in_one_object_of_a_json_file_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_key_twice_in_one_object_of_a_json_file_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-literal-json-key-twice-passed",
+      "breaks": "check_commit_ids.py parses a JSON file of LITERALS, such as scripts/faults/readme.json, with json.loads, not through commit_ids.json_document, so it does not refuse a key written twice there",
+      "check": "test_commit_ids.py Check.test_a_key_twice_in_a_json_file_of_literals_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if relative in literal_json:\n            json_read(relative, text, malformed)\n",
+          "new": "        if relative in literal_json:\n            commit_ids.json.loads(text)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_key_twice_in_a_json_file_of_literals_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_key_twice_in_a_json_file_of_literals_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-literal-json-unparsable-passed",
+      "breaks": "check_commit_ids.py drops the refusal of a JSON file of LITERALS, such as scripts/faults/readme.json, that does not parse, so the file passes it unparsable",
+      "check": "test_commit_ids.py Check.test_a_json_file_of_literals_that_does_not_parse_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "        if relative in literal_json:\n            json_read(relative, text, malformed)\n",
+          "new": "        if relative in literal_json:\n            read = []\n            json_read(relative, text, read)\n            malformed += [problem for problem in read\n                          if not problem[2].startswith(\"does not parse\")]\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_json_file_of_literals_that_does_not_parse_fails"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_json_file_of_literals_that_does_not_parse_fails ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-json-depth-unbounded",
+      "breaks": "commit_ids.json_document bounds no depth, so a JSON file of the id positions nesting past commit_ids.JSON_DEPTH passes check_commit_ids.py, unless it is docs/numbers.json or a JSON fixture nesting 1,000 arrays, which ends it in a traceback in its walk of \"commit\" members",
+      "check": "test_commit_ids.py Check.test_a_json_file_nested_too_deep_fails_by_name",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "        return nested(json.loads(text, object_pairs_hook=pairs))\n",
+          "new": "        return json.loads(text, object_pairs_hook=pairs)\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_json_file_nested_too_deep_fails_by_name"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_json_file_nested_too_deep_fails_by_name ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-json-reader-recursion-uncaught",
+      "breaks": "commit_ids.json_document lets the JSON reader's own RecursionError out, so a JSON file of the id positions nesting 1,000,000 arrays, where the reader gives up, ends check_commit_ids.py in a traceback, not a refusal that names the file",
+      "check": "test_commit_ids.py Check.test_a_json_file_nested_past_what_the_reader_reads_fails_by_name",
+      "mutations": [
+        {
+          "file": "scripts/commit_ids.py",
+          "old": "    try:\n        return nested(json.loads(text, object_pairs_hook=pairs))\n    except RecursionError as error:\n        raise TooDeep(f\"nests arrays and objects deeper than the JSON reader can read: {error}\") \\\n            from None\n",
+          "new": "    return nested(json.loads(text, object_pairs_hook=pairs))\n"
+        }
+      ],
+      "command": [
+        "{python}",
+        "-B",
+        "{tree}/scripts/test_commit_ids.py",
+        "Check.test_a_json_file_nested_past_what_the_reader_reads_fails_by_name"
+      ],
+      "expect": {
+        "signature": "^FAIL: test_a_json_file_nested_past_what_the_reader_reads_fails_by_name ",
+        "exit": 1
+      }
+    },
+    {
+      "id": "commitids-json-key-twice-called-unparsable",
+      "breaks": "check_commit_ids.py names a JSON file of the id positions that holds a key twice as a file that does not parse, its refusal of a key twice falling to the branch for a text that does not parse",
+      "check": "test_commit_ids.py Check.test_a_key_twice_in_one_object_of_a_json_file_fails",
+      "mutations": [
+        {
+          "file": "scripts/check_commit_ids.py",
+          "old": "    except (commit_ids.DuplicateKey, commit_ids.TooDeep) as error:\n",
+          "new": "    except commit_ids.TooDeep as error:\n"
         }
       ],
       "command": [

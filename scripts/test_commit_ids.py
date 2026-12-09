@@ -270,6 +270,8 @@ def run_check(root, *options):
 
 
 LITERAL = "scripts/test_literal.py"
+# A JSON file of LITERALS, as scripts/faults/readme.json is: its literal is found in its text.
+JSON_LITERAL = "scripts/faults/literal.json"
 
 
 class Check(unittest.TestCase):
@@ -569,9 +571,113 @@ class Check(unittest.TestCase):
             with self.subTest(path=path):
                 self.write({**self.files, path: text})
                 output = self.fails("json", where=path)
-                self.assertIn(f"holds the key {key!r} twice in one object", output)
+                # Named as a key twice, not as a text that does not parse.
+                self.assertIn(f"check_commit_ids: FAIL json {path}: holds the key {key!r} twice in "
+                              "one object", output)
                 (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
                 self.write()
+
+    def literals(self):
+        """LITERALS with a JSON file of its own beside the scratch literal."""
+        return mock.patch.object(check_commit_ids, "LITERALS", (
+            (LITERAL, r'^STEPS = \((.*)\)$', "a scratch literal"),
+            (JSON_LITERAL, r'"old": "\| `([0-9a-f]{7,40})` \|', "a scratch literal in JSON")))
+
+    def literal_json(self, extra=""):
+        """That JSON file's text, whose literal is self.old; extra goes into the object that holds
+        it."""
+        return '{"faults": [{"id": "x", %s"old": "| `%s` | a row"}]}' % (extra, self.old)
+
+    def refusal(self):
+        """The check's output, which must be a failure: a traceback fails the test, as a check
+        that ends in one has refused nothing by name."""
+        try:
+            code, output = run_check(self.root)
+        except RecursionError as error:
+            self.fail(f"the check ended in a traceback: RecursionError: {error}")
+        self.assertEqual(code, 1, output)
+        return output
+
+    def test_a_key_twice_in_a_json_file_of_literals_fails(self):
+        # A JSON file of LITERALS is parsed through the same function as the other JSON files of
+        # positions, and its literal is still found in its text: a key written twice there, at any
+        # depth, fails, named, as it does in the others.
+        with self.literals():
+            self.write({**self.files, JSON_LITERAL: self.literal_json()})
+            code, output = run_check(self.root)
+            self.assertEqual(code, 0, output)
+            self.assertIn("ok, 2 rows; 14 ids held where an id stands", output)
+            self.write({**self.files, JSON_LITERAL: self.literal_json(
+                '"old": "| `%s` | the first row", ' % self.old2)})
+            self.assertIn(f"check_commit_ids: FAIL json {JSON_LITERAL}: holds the key 'old' twice "
+                          "in one object", self.refusal())
+
+    def test_a_json_file_of_literals_that_does_not_parse_fails(self):
+        with self.literals():
+            self.write({**self.files, JSON_LITERAL: self.literal_json()[:-1]})
+            self.assertIn(f"check_commit_ids: FAIL json {JSON_LITERAL}: does not parse: ",
+                          self.refusal())
+
+    def deep(self, path, depth):
+        """The scratch file at path, or a JSON fixture of one member, with a first member that
+        holds depth nested arrays."""
+        text = self.files.get(path) or (self.literal_json() if path == JSON_LITERAL
+                                        else json.dumps({"commit": self.old}))
+        assert text.startswith("{")
+        return '{"deep": ' + "[" * depth + "]" * depth + ", " + text[1:]
+
+    def test_a_json_file_nested_too_deep_fails_by_name(self):
+        # Every JSON file of positions nesting arrays and objects more than commit_ids.JSON_DEPTH
+        # deep fails, named, before any walk of it: at 1,000 the walk of "commit" members would
+        # recurse past Python's limit. One that nests JSON_DEPTH deep passes, and a "commit"
+        # member at its deepest object is held: it counts, and an id there that resolves nowhere
+        # fails.
+        paths = ("docs/numbers.json", "tests/fixtures/x/numbers.json", "scripts/final_review.json",
+                 JSON_LITERAL)
+        with self.literals():
+            for bound in (False, True):
+                for path in paths:
+                    with self.subTest(path=path, bound=bound):
+                        # Each case starts from the scratch tree as setUp gives it.
+                        (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
+                        depth = commit_ids.JSON_DEPTH + 1 if bound else 1000
+                        self.write({**self.files, JSON_LITERAL: self.literal_json(),
+                                    path: self.deep(path, depth - 1)})
+                        output = self.refusal()
+                        self.assertIn(f"check_commit_ids: FAIL json {path}: nests arrays and "
+                                      f"objects more than {commit_ids.JSON_DEPTH} deep", output)
+            (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
+            arrays = commit_ids.JSON_DEPTH - 2
+            for word, held in ((self.old2, True), (earlier(self.second)[12:24], False)):
+                with self.subTest(word=word):
+                    numbers = ('{"deepest": ' + "[" * arrays + '{"commit": "%s (clean)"}' % word
+                               + "]" * arrays + ", " + self.files["docs/numbers.json"][1:])
+                    self.write({**self.files, JSON_LITERAL: self.literal_json(),
+                                "docs/numbers.json": numbers})
+                    if held:
+                        code, output = run_check(self.root)
+                        self.assertEqual(code, 0, output)
+                        self.assertIn("ok, 2 rows; 15 ids held where an id stands", output)
+                    else:
+                        self.assertIn(f"check_commit_ids: FAIL unresolved docs/numbers.json "
+                                      f"\"commit\": {word}", self.refusal())
+
+    def test_a_json_file_nested_past_what_the_reader_reads_fails_by_name(self):
+        # At 1,000,000 nested arrays the JSON reader itself gives up (RecursionError, on the
+        # Python this was written on); every JSON file of positions then fails, named. Where a
+        # reader reads that deep, the depth bound refuses it, named too.
+        with self.literals():
+            for path in ("docs/numbers.json", "tests/fixtures/x/numbers.json",
+                         "scripts/final_review.json", JSON_LITERAL):
+                with self.subTest(path=path):
+                    (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
+                    self.write({**self.files, JSON_LITERAL: self.literal_json(),
+                                path: self.deep(path, 1000000)})
+                    output = self.refusal()
+                    self.assertTrue(any(f"check_commit_ids: FAIL json {path}: nests arrays and "
+                                        f"objects {how}" in output for how in (
+                                            "deeper than the JSON reader can read",
+                                            f"more than {commit_ids.JSON_DEPTH} deep")), output)
 
     def test_a_record_without_a_field_holds_nothing_there_and_the_non_ids_pass(self):
         # A record without gates, a Commit cell that is empty (a totals row) or unknown (a run

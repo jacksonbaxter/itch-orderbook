@@ -178,6 +178,26 @@ class ReviewReport(unittest.TestCase):
                 self.assertIn("review_report: FAIL data scripts/final_review.json: cannot be read: "
                               "holds the key 'checked_at' twice in one object", out.getvalue())
 
+    def test_a_record_nested_too_deep_is_refused(self):
+        # A member holding 1,000 nested arrays, past commit_ids.JSON_DEPTH, or 1,000,000, where
+        # the JSON reader itself gives up: refused, named, never a traceback.
+        text = json.dumps(self.data)
+        assert text.startswith("{")
+        for depth in (1000, 1000000):
+            (self.root / review_report.DATA).write_text(
+                '{"deep": ' + "[" * depth + "]" * depth + ", " + text[1:], encoding="utf-8")
+            for step in ("check", "write"):
+                with self.subTest(depth=depth, step=step):
+                    out = io.StringIO()
+                    try:
+                        with contextlib.redirect_stdout(out):
+                            code = review_report.main([step, "--root", str(self.root)])
+                    except RecursionError as error:
+                        self.fail(f"review_report ended in a traceback: RecursionError: {error}")
+                    self.assertEqual(code, 1, out.getvalue())
+                    self.assertIn("review_report: FAIL data scripts/final_review.json: cannot be "
+                                  "read: nests arrays and objects ", out.getvalue())
+
     def test_an_unknown_outcome_is_refused(self):
         self.data["findings"][1]["outcome"] = "deferred"
         self.assertIn("r1-2: 'deferred'", self.refused("outcome"))

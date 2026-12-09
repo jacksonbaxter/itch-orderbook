@@ -82,10 +82,23 @@ class DuplicateKey(ValueError):
     """A JSON object that holds a key twice; the message names the key."""
 
 
+# The deepest nesting of arrays and objects a JSON text of the id positions may have, far past
+# what any of them holds: the checks that walk a document recurse once a level, and Python stops
+# a recursion at 1,000 frames by default.
+JSON_DEPTH = 100
+
+
+class TooDeep(ValueError):
+    """A JSON text that nests arrays and objects more than JSON_DEPTH deep, or deeper than the
+    JSON reader can read; the message says which."""
+
+
 def json_document(text):
     """The value of a JSON text of the id positions, as json.loads reads it, except that an
     object holding a key twice, at any depth, raises DuplicateKey: json.loads keeps the last
-    value alone, which would hide the first from every check."""
+    value alone, which would hide the first from every check. A text that nests arrays and
+    objects more than JSON_DEPTH deep, or so deep that the reader itself gives up (it raises
+    RecursionError), raises TooDeep, so that no walk of the value recurses past its limit."""
     def pairs(items):
         seen = set()
         for key, _ in items:
@@ -94,7 +107,26 @@ def json_document(text):
                                    "keeps the last value alone")
             seen.add(key)
         return dict(items)
-    return json.loads(text, object_pairs_hook=pairs)
+    try:
+        return nested(json.loads(text, object_pairs_hook=pairs))
+    except RecursionError as error:
+        raise TooDeep(f"nests arrays and objects deeper than the JSON reader can read: {error}") \
+            from None
+
+
+def nested(value):
+    """value, once it is found to nest arrays and objects JSON_DEPTH deep at most, the outermost
+    counting 1; TooDeep otherwise. It walks with a list of its own, not by recursion."""
+    stack = [(value, 1)]
+    while stack:
+        inner, depth = stack.pop()
+        if isinstance(inner, (dict, list)):
+            if depth > JSON_DEPTH:
+                raise TooDeep(f"nests arrays and objects more than {JSON_DEPTH} deep, past the "
+                              "depth the checks read")
+            stack.extend((item, depth + 1)
+                         for item in (inner.values() if isinstance(inner, dict) else inner))
+    return value
 
 
 # Where the tree stands: not a git work tree (a copy without .git), a shallow clone, or a clone

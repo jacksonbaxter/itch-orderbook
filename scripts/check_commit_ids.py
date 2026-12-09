@@ -57,10 +57,14 @@ their form and must resolve, and nothing orders them, since no prediction govern
 is a further id in the prose of a PROSE file ordered, though it must resolve. A file or record
 without the member or column has no position there. In a Commit column of results/*.md, an empty
 cell (a totals row) and unknown (a run that never recorded its commit) are the values that are not
-ids, and `unknown` and `none` in RESULTS.md, the latter as results_table.py writes a summed none. A
-JSON file of these positions that does not parse, or that holds a key twice in one object, at any
-depth, which a JSON reader would read as the last value alone, fails (json), and a file of positions
-that holds a NUL byte or is not UTF-8 fails (unreadable), never dropped unseen.
+ids, and `unknown` and `none` in RESULTS.md, the latter as results_table.py writes a summed none.
+Every JSON file of these positions is read through commit_ids.json_document: the record,
+docs/numbers.json and the JSON fixtures for their values, and each JSON file of LITERALS
+(faults/readme.json), whose literal is found in its text, to be parsed only. Such a file that does
+not parse, that holds a key twice in one object, at any depth, which a JSON reader would read as
+the last value alone, or that nests arrays and objects more than commit_ids.JSON_DEPTH deep, or
+deeper than the JSON reader can read, fails (json), named; and a file of positions that holds a
+NUL byte or is not UTF-8 fails (unreadable), never dropped unseen.
 
 EXCEPTIONS lists the stand-ins that fixtures write where a record has its commit, which no
 history holds; each holds only in its own folder, and each must still be used.
@@ -207,6 +211,19 @@ def words(text):
 ABSENT = object()
 
 
+def json_read(relative, text, malformed):
+    """The value of a JSON file of positions, read through commit_ids.json_document, or ABSENT:
+    a text that holds a key twice in one object, nests too deep or does not parse goes to
+    malformed (json), named by its file."""
+    try:
+        return commit_ids.json_document(text)
+    except (commit_ids.DuplicateKey, commit_ids.TooDeep) as error:
+        malformed.append(("json", relative, str(error)))
+    except ValueError as error:
+        malformed.append(("json", relative, f"does not parse: {error}"))
+    return ABSENT
+
+
 def record_positions(root, malformed):
     """(where, word) of the id fields of scripts/final_review.json; each field present whose
     value is not one id goes to malformed as (where, value). A field the record does not have
@@ -215,12 +232,12 @@ def record_positions(root, malformed):
     if not path.is_file():
         return
     try:
-        data = commit_ids.json_document(path.read_text(encoding="utf-8"))
-    except commit_ids.DuplicateKey as error:
-        malformed.append(("json", "scripts/final_review.json", str(error)))
-        return
+        text = path.read_text(encoding="utf-8")
     except ValueError as error:
         malformed.append(("json", "scripts/final_review.json", f"does not parse: {error}"))
+        return
+    data = json_read("scripts/final_review.json", text, malformed)
+    if data is ABSENT:
         return
     values = [("checked_at", data.get("checked_at", ABSENT))]
     values += [("rechecked[].at", item.get("at", ABSENT)) for item in data.get("rechecked", [])]
@@ -365,24 +382,22 @@ def listed_files(files):
 def positions(root, files, malformed):
     """(where, word, strict place) of every word the check holds strictly. A strict place is one
     a resolver reads too, where no exception may stand. A value of a position that is not an id
-    in its kind's form, and a JSON file that does not parse or holds a key
-    twice in one object, go to malformed."""
+    in its kind's form, and a JSON file of positions that does not parse, holds a key twice in
+    one object or nests too deep (json_read), go to malformed. Every JSON file of positions is
+    read through json_read: the record, docs/numbers.json and the JSON fixtures for their values,
+    and each JSON file of LITERALS, whose literal is found in its text, to be parsed only."""
     found = [(where, word, True) for where, word in record_positions(root, malformed)]
+    literal_json = {entry[0] for entry in LITERALS if entry[0].endswith(".json")}
     for relative, text in files.items():
         results = relative.startswith("results/") and relative.endswith(".md")
         fixture = relative.startswith("tests/fixtures/")
         if field_file(relative):
             found += [(where, word, results)
                       for where, word in field_positions(relative, text, malformed)]
+        if relative in literal_json:
+            json_read(relative, text, malformed)
         if relative == "docs/numbers.json" or (fixture and relative.endswith(".json")):
-            try:
-                document = commit_ids.json_document(text)
-            except commit_ids.DuplicateKey as error:
-                malformed.append(("json", relative, str(error)))
-                document = None
-            except ValueError as error:
-                malformed.append(("json", relative, f"does not parse: {error}"))
-                document = None
+            document = json_read(relative, text, malformed)
             for value in json_commits(document):
                 if not commit_ids.id_value(value, commit_ids.MEMBER_VALUE):
                     malformed.append(not_an_id(f"{relative} \"commit\"", value, MEMBER_FORM))
