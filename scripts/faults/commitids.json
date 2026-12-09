@@ -707,7 +707,7 @@
     },
     {
       "id": "commitids-json-unparsed-taken",
-      "breaks": "check_commit_ids.py passes over a JSON file of the id positions that does not parse, saying nothing, and holds no id in it where it is the record, docs/numbers.json or a JSON fixture",
+      "breaks": "check_commit_ids.py passes over a JSON file of the id positions whose text does not parse as JSON, saying nothing, and holds no id of it where it is the record, docs/numbers.json or a JSON fixture (the 2,069 ids held fell to 1,423, 2,067 and 2,068 with the three made unparsable), while the literal of the literals' file is still held; a file that is not UTF-8 is still named unreadable, and the record also as a file that does not parse, by the record's own read; review_report.py, which does not import check_commit_ids.py, is not changed by it",
       "check": "test_commit_ids.py Check.test_a_json_file_that_does_not_parse_fails",
       "mutations": [
         {
@@ -1169,7 +1169,7 @@
     },
     {
       "id": "commitids-literal-json-key-twice-passed",
-      "breaks": "check_commit_ids.py parses a JSON file of LITERALS, such as scripts/faults/readme.json, with json.loads, not through commit_ids.json_document, so it does not refuse a key written twice there",
+      "breaks": "check_commit_ids.py parses a JSON file of LITERALS, such as scripts/faults/readme.json, with json.loads, not through commit_ids.json_document, so it does not refuse a key written twice there, nor arrays and objects nested there past commit_ids.JSON_DEPTH (100 to 100,000 nested arrays passed), and it ends in a traceback, not a refusal by name, where that file does not parse or nests so deep that the JSON reader gives up (1,000,000 nested arrays on the Mac's Python); the other JSON files of the id positions are refused as before, and review_report.py, which does not import check_commit_ids.py, is not changed by it",
       "check": "test_commit_ids.py Check.test_a_key_twice_in_a_json_file_of_literals_fails",
       "mutations": [
         {
@@ -1213,7 +1213,7 @@
     },
     {
       "id": "commitids-json-depth-unbounded",
-      "breaks": "commit_ids.json_document bounds no depth, so a JSON file of the id positions nesting past commit_ids.JSON_DEPTH passes check_commit_ids.py, unless it is docs/numbers.json or a JSON fixture nesting 1,000 arrays, which ends it in a traceback in its walk of \"commit\" members",
+      "breaks": "commit_ids.json_document bounds no depth, so a JSON file of the id positions that nests arrays and objects past commit_ids.JSON_DEPTH, but not so deep that the JSON reader gives up, is not refused for it: check_commit_ids.py passes it, except docs/numbers.json or a JSON fixture deep enough that its recursive walk of \"commit\" members passes Python's limit, which ends it in a traceback (1,000, 2,000 and 100,000 nested arrays did; 100 and 500 passed), and review_report.py check passes such a record (100 to 100,000 nested arrays passed); a file the reader gives up on (1,000,000 nested arrays on the Mac's Python) is still refused by name, by check_commit_ids.py, and by review_report.py where it is the record",
       "check": "test_commit_ids.py Check.test_a_json_file_nested_too_deep_fails_by_name",
       "mutations": [
         {
@@ -1235,7 +1235,7 @@
     },
     {
       "id": "commitids-json-reader-recursion-uncaught",
-      "breaks": "commit_ids.json_document lets the JSON reader's own RecursionError out, so a JSON file of the id positions nesting 1,000,000 arrays, where the reader gives up, ends check_commit_ids.py in a traceback, not a refusal that names the file",
+      "breaks": "commit_ids.json_document lets the JSON reader's own RecursionError out, so a JSON file of the id positions nesting so deep that the reader gives up (1,000,000 nested arrays on the Mac's Python) ends check_commit_ids.py in a traceback, not a refusal that names the file, and scripts/final_review.json so deep ends review_report.py check in one too; a file the reader reads that nests past commit_ids.JSON_DEPTH (100 to 100,000 nested arrays) is still refused by name, by check_commit_ids.py, and by review_report.py where it is the record",
       "check": "test_commit_ids.py Check.test_a_json_file_nested_past_what_the_reader_reads_fails_by_name",
       "mutations": [
         {

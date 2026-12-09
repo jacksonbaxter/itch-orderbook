@@ -96,9 +96,12 @@ class TooDeep(ValueError):
 def json_document(text):
     """The value of a JSON text of the id positions, as json.loads reads it, except that an
     object holding a key twice, at any depth, raises DuplicateKey: json.loads keeps the last
-    value alone, which would hide the first from every check. A text that nests arrays and
-    objects more than JSON_DEPTH deep, or so deep that the reader itself gives up (it raises
-    RecursionError), raises TooDeep, so that no walk of the value recurses past its limit."""
+    value alone, so the key written twice would pass, and a check that reads the file's values,
+    as of the record, docs/numbers.json and the JSON fixtures, would never see the first; in the
+    literals' file, whose literal is found in its text, both values stand. A text that nests
+    arrays and objects more than JSON_DEPTH deep, found by nested(), which does not recurse, or
+    so deep that the reader itself gives up (it raises RecursionError), raises TooDeep, before
+    any check walks the value by recursion."""
     def pairs(items):
         seen = set()
         for key, _ in items:

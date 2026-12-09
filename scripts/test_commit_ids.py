@@ -571,9 +571,10 @@ class Check(unittest.TestCase):
             with self.subTest(path=path):
                 self.write({**self.files, path: text})
                 output = self.fails("json", where=path)
-                # Named as a key twice, not as a text that does not parse.
+                # Named as a key twice, not as a text that does not parse: the whole line.
                 self.assertIn(f"check_commit_ids: FAIL json {path}: holds the key {key!r} twice in "
-                              "one object", output)
+                              "one object, and a JSON reader keeps the last value alone",
+                              output.splitlines())
                 (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
                 self.write()
 
@@ -628,8 +629,12 @@ class Check(unittest.TestCase):
 
     def test_a_json_file_nested_too_deep_fails_by_name(self):
         # Every JSON file of positions nesting arrays and objects more than commit_ids.JSON_DEPTH
-        # deep fails, named, before any walk of it: at 1,000 the walk of "commit" members would
-        # recurse past Python's limit. One that nests JSON_DEPTH deep passes, and a "commit"
+        # deep fails, named, before the check's own walk of its values, which recurses, and at
+        # 1,000 would recurse past Python's limit. At JSON_DEPTH + 1 the bound's own message is
+        # asserted. At 1,000 either refusal by name is taken, the bound's or the JSON reader's
+        # own (deeper than it can read): on a Python whose reader stops near 1,000 frames, as the
+        # Mac's system Python 3.9 does, the reader gives up first, and the check still refuses
+        # the file by name, with no traceback. One that nests JSON_DEPTH deep passes, and a "commit"
         # member at its deepest object is held: it counts, and an id there that resolves nowhere
         # fails.
         paths = ("docs/numbers.json", "tests/fixtures/x/numbers.json", "scripts/final_review.json",
@@ -644,8 +649,11 @@ class Check(unittest.TestCase):
                         self.write({**self.files, JSON_LITERAL: self.literal_json(),
                                     path: self.deep(path, depth - 1)})
                         output = self.refusal()
-                        self.assertIn(f"check_commit_ids: FAIL json {path}: nests arrays and "
-                                      f"objects more than {commit_ids.JSON_DEPTH} deep", output)
+                        hows = [f"more than {commit_ids.JSON_DEPTH} deep"]
+                        if not bound:
+                            hows.append("deeper than the JSON reader can read")
+                        self.assertTrue(any(f"check_commit_ids: FAIL json {path}: nests arrays and "
+                                            f"objects {how}" in output for how in hows), output)
             (self.root / "tests/fixtures/x/numbers.json").unlink(missing_ok=True)
             arrays = commit_ids.JSON_DEPTH - 2
             for word, held in ((self.old2, True), (earlier(self.second)[12:24], False)):
