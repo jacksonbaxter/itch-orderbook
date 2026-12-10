@@ -126,9 +126,9 @@ Each print check is exact. T-TRADE-5, every execution in normal trading at the b
 
 ### The fault matrix and fuzzing
 
-The fault matrix plants a bug in a scratch copy and requires the named check to catch it. Before planting anything it runs each check once on the clean tree, and those 487 control commands succeeded; the last full run on the Mac then detected 1946 of 1946 faults ([results/fault_matrix.md](results/fault_matrix.md)).
+The fault matrix plants a bug in a scratch copy and requires the named check to catch it. Before planting anything it runs each check once on the clean tree, and those 491 control commands succeeded; the last full run on the Mac then detected 1951 of 1951 faults ([results/fault_matrix.md](results/fault_matrix.md)).
 
-The matrix page is that run, at cdf7160. The 14 for Linux only were all detected on the Zen 1 host at 675a666, and nothing they change or run has changed since, as the working record shows ([docs/NOTES.md](docs/NOTES.md#commit-ids-of-the-earlier-history-2026-12-07)).
+The matrix page is that run, at 46683b4. The 14 for Linux only were all detected on the Zen 1 host at 675a666, and nothing they change or run has changed since, as the working record shows ([docs/NOTES.md](docs/NOTES.md#commit-ids-of-the-earlier-history-2026-12-07)).
 
 Each of the nine fuzz targets ran for 1,800 s on the Mac under ASan and UBSan, the compiler's memory and undefined-behaviour checks, and every one was clean: 0 crashes and no input saved ([results/fuzz_30min_mac.md](results/fuzz_30min_mac.md)).
 
