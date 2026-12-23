@@ -16,7 +16,8 @@ kept by hand: every GTEST_SKIP in tests/test_*.cpp, in the TEST it sits in or in
 that uses the macro it sits in, on this platform's side of any #ifdef __APPLE__ or __linux__
 (and its #elif, #elifdef, #elifndef and #else branches, as the reader's own case checks; a
 condition naming anything else is read as compiled, and hides no branch after it).
-A GTEST_SKIP anywhere else fails, since no test could be named for it. Last, the receive mode
+A GTEST_SKIP anywhere else fails, since no test could be named for it, and so does a
+GTEST_SKIP or a DISABLED_ test in tests/acceptance/, whose tests must always run. Last, the receive mode
 entries skip exactly when CMake built none of the modes they check. The harness-skip faults in
 scripts/faults/harness.json and two in udp.json break each.
 A failure prints `skips cli: FAIL <case>: <reason>`.
@@ -369,6 +370,15 @@ def main():
                                    f"{binary}'s entry"))
         if binary in entries and any(filter_runs(entries[binary], sample) for sample in names):
             failures.append((name, f"{binary}'s own entry runs {name} too"))
+
+    acceptance = sorted((TESTS_DIR / "acceptance").glob("*.cpp"))
+    if not acceptance:
+        failures.append(("tests/acceptance", "holds no C++ test"))
+    for path in acceptance:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            if "GTEST_SKIP" in line or "DISABLED_" in line:
+                failures.append((f"acceptance/{path.name}:{number}", "an acceptance test must "
+                                 "not skip or be disabled"))
 
     for entry, checked in MODES_CHECKED.items():
         test = tests.get(entry)

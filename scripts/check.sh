@@ -46,6 +46,9 @@ source scripts/git_env.sh || {
   exit 2
 }
 git_env_clear || { echo "check.sh: no stage was run" >&2; exit 2; }
+# GoogleTest's own variables, such as GTEST_FILTER, could make a test binary run fewer tests.
+# shellcheck disable=SC2086
+unset ${!GTEST_@}
 # The tools scripts/fetch_tool.py fetched, before any others, and their Clang as the compiler.
 # With CXX set, only what PATH lacks is taken from them.
 use_fetched_tools() {
@@ -374,9 +377,17 @@ stage_fast_build() {
   cat "$asan_log"
   return "$status"
 }
+# ctest does not fail for a test that skipped or is disabled, so each acceptance test must also
+# say Passed.
 stage_fast_tests() {
-  ctest_listed test_bench_cli test_books_agree test_planted_bug test_wire_round_trip &&
-    ctest --preset release -E '^test_bench_cli$'
+  local name acceptance="test_books_agree test_planted_bug test_wire_round_trip"
+  local results=$log_dir/fast_ctest.log
+  # shellcheck disable=SC2086
+  ctest_listed test_bench_cli $acceptance &&
+    ctest --preset release -E '^test_bench_cli$' | tee "$results" || return 1
+  for name in $acceptance; do
+    grep -Eq " $name \.+ +Passed " "$results" || { echo "$name did not pass: skipped or not run"; return 1; }
+  done
 }
 stage_fast_asan() {
   local ctest_preset=asan-ubsan
