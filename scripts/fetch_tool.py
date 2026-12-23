@@ -3,7 +3,7 @@
 
     fetch_tool.py NAME [--dir DIR]
 
-NAME is actionlint or llvm. The default DIR is build/_tools at the repo root. Each archive
+NAME is actionlint, llvm or ninja. The default DIR is build/_tools at the repo root. Each archive
 is pinned by version and SHA-256, for each platform that uses it. An archive that does not
 match is deleted and nothing is unpacked. A finished tool is kept and not fetched again.
 The hash of an archive is checked before anything reads it, and nothing inside it runs here.
@@ -29,6 +29,7 @@ DEFAULT_DIR = REPO_ROOT / "build" / "_tools"
 CURL_RETRIES = "3"
 
 ACTIONLINT_URL = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_"
+NINJA_URL = "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-"
 LLVM_URL = "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/LLVM-23.1.4-"
 
 
@@ -59,6 +60,12 @@ TOOLS = {
         ("Linux", "x86_64"): (
             LLVM_URL + "Linux-X64.tar.zst",
             "efdd1dbd089b99bfcfcde7b8eb1236163f2e88df5a981cca4f783ec9cb5e0378"),
+    }),
+    # macOS only: its tar reads a zip, and a Linux host has Ninja in its packages.
+    "ninja": Tool("1.13.2", 0, ".", {
+        ("Darwin", "arm64"): (
+            NINJA_URL + "mac.zip",
+            "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b"),
     }),
 }
 
@@ -91,9 +98,11 @@ def fetch(name, tools_dir, tools=None, host=None):
     archive = tools_dir / url.rsplit("/", 1)[1]
     fetched = subprocess.run(["curl", "-fsSL", "--retry", CURL_RETRIES, "-o", str(archive), url],
                              check=False)
-    if fetched.returncode != 0:
+    # Some curls, 8.14.1 among them, exit 0 with --retry when a file:// source is missing.
+    if fetched.returncode != 0 or not archive.is_file():
+        came = "" if archive.is_file() else " with no file written"
         archive.unlink(missing_ok=True)
-        raise FetchError(f"curl exited {fetched.returncode} on {url}")
+        raise FetchError(f"curl exited {fetched.returncode}{came} on {url}")
     seen = sha256_of(archive)
     if seen != sha256:
         archive.unlink()
