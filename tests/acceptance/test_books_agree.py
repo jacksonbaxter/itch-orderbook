@@ -12,7 +12,6 @@ prints to its own count of the messages sent and the orders left live.
 import random
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -95,9 +94,8 @@ def main():
     for seed in SEEDS:
         session, live = make_session(seed, messages)
         path.write_bytes(session)
-        with ThreadPoolExecutor(4) as pool:
-            runs = list(pool.map(lambda design: replay(program, path, design), DESIGNS))
-        for (index, levels), run in zip(DESIGNS, runs):
+        for index, levels in DESIGNS:
+            run = replay(program, path, (index, levels))
             wanted = [f"oracle_index {index}", f"oracle_levels {levels}",
                       f"messages_diffed {messages + OPEN_AND_CLOSE}", "divergences 0",
                       f"live_orders_end {live}"]
