@@ -38,6 +38,8 @@ template <class Check>
 void for_random_messages(const Check& check) {
   std::println("seed {}, {} payloads a type", kSeed, kPayloadsPerType);
   SCOPED_TRACE(testing::Message() << "seed " << kSeed);
+  // The same payloads every run.
+  // NOLINTNEXTLINE(cert-msc32-c,cert-msc51-cpp,bugprone-random-generator-seed)
   std::mt19937 random{kSeed};
   for (Bytes payload : itch::fixtures::all_messages()) {
     SCOPED_TRACE(testing::Message() << "type " << static_cast<char>(payload[0]));
