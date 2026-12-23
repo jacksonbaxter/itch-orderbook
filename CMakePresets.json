@@ -10,7 +10,14 @@
       "name": "base",
       "hidden": true,
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/${presetName}"
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "ITCH_BUILD_TESTS": "ON",
+        "ITCH_BUILD_TOOLS": "ON",
+        "ITCH_BUILD_FUZZ": "ON",
+        "ITCH_BUILD_BENCH": "ON",
+        "ITCH_FUZZ": "OFF"
+      }
     },
     {
       "name": "release",
