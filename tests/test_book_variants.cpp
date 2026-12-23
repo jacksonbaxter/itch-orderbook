@@ -331,11 +331,10 @@ TEST(ApplyAs, IsApplyForItsType) {
 // The same statuses and the same book from every form that has a book; the predicate form
 // walks the same messages.
 template <class Index, class Levels>
-void expect_forms_agree(std::string_view name) {
+void expect_forms_agree(std::string_view name, const std::vector<std::byte>& stream) {
   SCOPED_TRACE(name);
   using B = Book<Index, Levels>;
   using itch::bench::FormTotals;
-  const std::vector<std::byte> stream = churn_stream();
   const auto by_switch = std::make_unique<B>(kCapacity);
   const FormTotals want = itch::bench::switch_pass(stream, *by_switch);
   EXPECT_GT(want.rejected, 0U);
@@ -357,8 +356,34 @@ void expect_forms_agree(std::string_view name) {
 }
 
 TEST(DispatchForms, EveryFormGivesTheSwitchsBook) {
-  expect_forms_agree<itch::HashIndex, itch::LinkedLevels>("hash, linked");
-  expect_forms_agree<itch::PagedIndex<>, itch::FlatLevels>("paged, flat");
+  const std::vector<std::byte> stream = churn_stream();
+  expect_forms_agree<itch::HashIndex, itch::LinkedLevels>("hash, linked", stream);
+  expect_forms_agree<itch::PagedIndex<>, itch::FlatLevels>("paged, flat", stream);
+}
+
+// churn_stream()'s values are small. Here each field of each book message needs its whole
+// width, so a form that cuts one short, such as an execution of over 65,535 shares, differs.
+TEST(DispatchForms, EveryFormTakesEveryFieldWhole) {
+  constexpr std::uint16_t kLocate = 0xFEDC;
+  constexpr std::uint64_t kReference = 0xFEDC'BA98'7654'3210;
+  constexpr std::uint32_t kShares = 0xFEDC'BA98;
+  constexpr std::uint32_t kPrice = 0xFEDC'BA98;
+  constexpr std::uint32_t kPart = 0x1234'5678;
+  std::vector<std::byte> stream;
+  for (const wire::Bytes& message :
+       {wire::add(kLocate, kReference, 'B', kShares, kPrice),
+        wire::add_attributed(kLocate, kReference + 1, 'S', kShares, kPrice + 1),
+        wire::execute(kLocate, kReference, kPart),
+        wire::execute_with_price(kLocate, kReference, kPart, kPrice),
+        wire::cancel(kLocate, kReference, kPart),
+        wire::replace(kLocate, kReference, kReference + 2, kShares - 1, kPrice - 1),
+        wire::add(kLocate, kReference + 3, 'S', kShares, kPrice),
+        wire::erase(kLocate, kReference + 3),
+        wire::execute(kLocate, kReference + 1, 0xFFFF'FFFF)}) {  // Too many shares, refused.
+    itch::fixtures::append_frame(stream, message);
+  }
+  expect_forms_agree<itch::HashIndex, itch::LinkedLevels>("hash, linked", stream);
+  expect_forms_agree<itch::PagedIndex<>, itch::FlatLevels>("paged, flat", stream);
 }
 
 // kThreadedBuilt against the compiler's own answer. test_bench_variants_cli takes the flag
