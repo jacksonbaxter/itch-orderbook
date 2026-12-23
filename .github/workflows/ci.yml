@@ -1,4 +1,5 @@
-# This workflow runs on GitHub for every push and pull request. Its first run, at 2810183,
+# This workflow runs on GitHub for every pull request and every push to main, and not for a push
+# to another branch, which would run each job of a pull request twice. Its first run, at 2810183,
 # failed three jobs, and none of them had got as far as the tests: both GCC jobs at Build,
 # on a -Wconversion error that only Linux's 64-bit uint_fast32_t shows, and the x86-64
 # Clang job at the LLVM fetch, whose 1 GiB zstd window tar's zstd refused. The run at
@@ -41,6 +42,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:

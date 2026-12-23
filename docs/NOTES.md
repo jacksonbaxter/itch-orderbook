@@ -3292,6 +3292,8 @@ In a tree without `.git`, as on the Linux host, each does what it did before and
 
 **CI** now also runs the asan_ubsan and fuzz_smoke stages, and TSan on the threaded tests, on x86-64 Linux with Clang 23.1.4. So "What CI still does not run" under "CI's first runs on GitHub" holds no longer for those, nor for the gates; the fault matrix, the tidy and tsan stages, the demo page and the script tests are still run by hand. The whole tsan stage does not link on Linux: TSan's runtime there and `tests/oracle/alloc_counter.cpp` both define `operator new`. The tidy stage was tried there at b491556 and failed with four findings in `src/page_map_linux.cpp`, which no Mac build compiles, among them a signed bitwise operand and an expression without parentheses. It stopped at that file, so the other code only Linux compiles may hold more, and the job was taken out rather than the measured code changed.
 
+CI runs for every pull request and for a push to `main`, and no longer for a push to another branch, which ran every job of a pull request twice.
+
 **`fetch_tool.py`.** macOS's curl 8.14.1 exits 0 with `--retry` when a `file://` source is missing, and the fetch then ended in a traceback at the hash. It now checks that the file arrived. Ninja 1.13.2 is pinned for macOS.
 
 **The headline's book speeds** are of the code of 3 and 4 November, and the book's headers and `bench_replay.cpp` have changed since. The README says so beside each: `results_table.py` writes the words for the two commits in its `CHANGED_SINCE`, and not for a run of any other.

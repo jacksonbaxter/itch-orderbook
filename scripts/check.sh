@@ -180,7 +180,7 @@ stage_readme() {
 }
 
 # Reads .github/workflows with the pinned actionlint, fetched into the build tree. It runs
-# no workflow: the workflow runs on GitHub for every push (docs/NOTES.md, "CI's first runs
+# no workflow: the workflow runs on GitHub for each pull request (docs/NOTES.md, "CI's first runs
 # on GitHub").
 stage_actionlint() { python_test scripts/lint_workflows.py; }
 
