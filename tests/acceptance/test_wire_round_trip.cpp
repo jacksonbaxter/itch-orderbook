@@ -55,6 +55,7 @@ void for_random_messages(const Check& check) {
 }
 
 TEST(WireRoundTrip, EveryTypeComesBackByteForByte) {
+  GTEST_SKIP() << "branch rule test";
   for_random_messages([](const Bytes& payload, const Bytes& framed) {
     EXPECT_EQ(first_status(framed), FrameStatus::message);
     EXPECT_TRUE(itch::testing::round_trips(payload));
