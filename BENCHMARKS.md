@@ -491,7 +491,7 @@ Drawn from a review of 28 ITCH and order-book repos plus low-latency C++ librari
 
 ### Where this repo stands
 
-Read from the tree on 2026-12-24. Of the 32 criteria, 18 are met, 11 in part and 3 not. Not done: mutation testing with a kill rate (20), a gate on speed regressions (26) and a full day at recorded feed timing with corrected tails (28). Nor is there a `-fno-exceptions` build (12), or any upload of a crash CI finds (16). "By hand" means a stage of `scripts/check.sh` that CI does not run.
+Read from the tree on 2026-12-24. Of the 32 criteria, 16 are met, 13 in part and 3 not; a row that says met names any exception it has. Not done: mutation testing with a kill rate (20), a gate on speed regressions (26) and a full day at recorded feed timing with corrected tails (28). Nor is there a `-fno-exceptions` build (12), or any upload of a crash CI finds (16). "By hand" means a stage of `scripts/check.sh` that CI does not run.
 
 | # | Here | Evidence, and what is missing |
 |---|---|---|
@@ -500,11 +500,11 @@ Read from the tree on 2026-12-24. Of the 32 criteria, 18 are met, 11 in part and
 | 3 | met | `tests/test_guard_page.cpp`, `GuardPage.ReadBe48ReadsExactlySixBytes`, with two controls that must fault |
 | 4 | met | `tests/test_reader.cpp`, `Reader.TruncationAtEveryByteOffsetIsATypedFailure`; `tests/acceptance/test_wire_round_trip.cpp` |
 | 5 | met | `test_wire_round_trip.cpp`, all 23 types; `Reader.UnknownTypeIsSkippedByLengthAndCounted` |
-| 6 | met | `tests/test_book.cpp`, locate 65535 and reference 2^64-1, under ASan in CI |
-| 7 | met | `tests/test_book.cpp`, `AnotherLocatesOrderIsRefused` and the `unknown_order` cases for `E`, `C`, `X`, `D` and `U` |
-| 8 | met | the gate `no-abort-on-wire`, which reads the calls it names and so misses a container's throwing `.at()`; the `fuzz` preset is a Debug build, in CI's "Fuzz smoke" |
-| 9 | met | the `static_assert`s of `include/itch/book_types.hpp` and `book_levels.hpp`; `include/itch/spsc.hpp` pads to the build's `ITCH_CACHE_LINE`, not to the standard's constant |
-| 10 | in part | the pool arms' pages and what they obtained are in `results/alloc_arms_*.md`. The default book's arrays are plain vectors, on huge pages only where the host gives them unasked, and its results files do not record it |
+| 6 | met | `tests/test_book.cpp`, locate 65535 and reference 2^64-1, under ASan in CI. This holds for the fast book; the `std::map` baseline, `include/itch/map_book.hpp`, grows with the live orders and has no bound |
+| 7 | met | `tests/test_book.cpp`, `AnotherLocatesOrderIsRefused` for `E`, `D` and `U`, and the `unknown_order` cases for `E`, `C`, `X`, `D` and `U`; `tests/acceptance/test_books_agree.py:81-84` sends all five with another symbol's locate |
+| 8 | met | the gate `no-abort-on-wire`, which reads the calls it names and so misses a container's throwing `.at()`; the `fuzz` preset is a Debug build, in CI's "Fuzz smoke". This holds for the fast book; the `std::map` baseline throws `std::bad_alloc` when an allocation fails |
+| 9 | met | the `static_assert`s of `include/itch/book_types.hpp` and `book_levels.hpp`, but none holds the alignment of either `Top` or of `BookOp` (`book_op.hpp`), nor that `BookOp` is trivially copyable; `include/itch/spsc.hpp` pads to the build's `ITCH_CACHE_LINE`, not to the standard's constant |
+| 10 | in part | the pool arms' pages and what they obtained are in `results/alloc_arms_*.md`. The default book's arrays are plain vectors, on huge pages only where the host gives them unasked, and its results files do not record it: the huge pages on their `page_size` line are those of the latency samples' buffer |
 | 11 | met | `itch_alloc` on 12302019 and `tests/test_alloc.cpp`, which counts each form of `new` and has a control book that allocates (T-ALLOC-1) |
 | 12 | in part | the default book makes no virtual call. No preset or CI job builds with `-fno-exceptions` |
 | 13 | in part | the gate `bare-branch-hint` holds each prefetch to a `measured:` comment. No error path is marked `noinline` or cold |
@@ -517,13 +517,13 @@ Read from the tree on 2026-12-24. Of the 32 criteria, 18 are met, 11 in part and
 | 20 | not met | no tool makes mutants and no kill rate is taken. The nearest is the fault matrix, whose faults are written by hand, each with the check that must catch it, and which runs by hand |
 | 21 | met | `cmake/ItchOptions.cmake`, on GCC and Clang in CI |
 | 22 | in part | CI lints the parser library only, and some files are linted by nothing (docs/NOTES.md, "What no lint covers") |
-| 23 | in part | ASan and UBSan run the whole suite in CI. TSan runs the threaded tests there, and the whole suite by hand on the Mac |
-| 24 | met | the gate `pinned-actions`; the SHA-256 of each dependency in `cmake/ItchDependencies.cmake` and of each tool in `scripts/fetch_tool.py`. The packages CI takes from apt are not pinned |
-| 25 | met | `CMakePresets.json`; `.github/workflows/ci.yml` builds by preset or through `scripts/check.sh`: GCC and Clang on libstdc++ on Linux, Clang on libc++ on macOS |
+| 23 | in part | ASan and UBSan run the whole suite in CI. TSan runs the threaded tests there and, by hand on the Mac, every test its preset builds. That preset leaves the benchmarks out, and with them 11 tests, `test_bench_spsc_cli` and `test_bench_udp_cli` among them |
+| 24 | met | the gate `pinned-actions`; the SHA-256 of each dependency in `cmake/ItchDependencies.cmake` and of each tool in `scripts/fetch_tool.py`. The packages CI takes from apt, and Ninja from Homebrew on macOS, are not pinned |
+| 25 | in part | `CMakePresets.json`; `.github/workflows/ci.yml` builds by preset or through `scripts/check.sh`: GCC and Clang on libstdc++ on Linux, Clang on libc++ on macOS. Three builds have no preset, need `-D` flags and are not built by CI: T-SPSC-1's comparison queues, the liburing receive modes and the frame-pointer build |
 | 26 | not met | CI times nothing |
 | 27 | in part | `results/bench_book_*_ram_debian_12302019.md`: separate passes, the timer's floor, and p99.99 and the maximum over all messages. By type the percentiles stop at p99.9, with no maximum |
 | 28 | not met | the nearest are the UDP replay, whose latencies run from each packet's due time but over a part of the day at fixed rates (`results/udp_latency_debian_12302019.md`), and the queue's, which run from the push |
 | 29 | in part | `scripts/machine_check.sh` refuses a run on Linux whose pin, governor, sibling, input or timer is not as it should be. Boost and isolation are only recorded, and macOS cannot pin |
 | 30 | in part | CI's "Fast check" runs `scripts/results_table.py --check` and `scripts/gate_numbers.py`. A rank, share or sum said in prose is not checked, and the raw records are not committed |
 | 31 | met | `scripts/check_predictions.py`, by hand in the bench stage; `results/predictions.md` and `results/run_log.md` |
-| 32 | met | `results/chase_debian.md`, a pointer chase with a known count of misses |
+| 32 | in part | `results/chase_debian.md`, a pointer chase with a known count of misses, holds `r0843` and `cache-misses`. Cycles, instructions and `branch-misses` are published with no such check, and T-PERF-2's verdict rests on `branch-misses` |
