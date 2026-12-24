@@ -3306,6 +3306,12 @@ CI runs for every pull request and for a push to `main`, and no longer for a pus
 
 **The headline's book speeds** are of the code of 3 and 4 November, and the book's headers and `bench_replay.cpp` have changed since. The README says so beside each: `results_table.py` writes the words for the two commits in its `CHANGED_SINCE`, and not for a run of any other.
 
+## clang-tidy on the code only Linux compiles, 2026-12-23
+
+The x86-64 Linux Clang job now builds `itch_parser` with the tidy preset after its tests, which lints `src/page_map_linux.cpp`, a file no Mac build compiles. It takes about 12 seconds.
+
+The file had four findings, all fixed with no NOLINT: a stream that could be const, a signed `21` shifted into the `mmap` flags, `%` beside `-` without parentheses, and a constructor two over the complexity limit. The pool arms of T-ARENA-1's runs on `debian` map their pages through this file. Their measured code is unchanged: built there with Clang 23.1.4, with and without the frame-pointer flags, the object file is byte-identical before and after, and with GCC 14 only the name of one local symbol differs. So no figure moves and nothing was measured again.
+
 ## Commits a bisect should skip
 
 The history is kept as it was made, so some commits in it fail one of their own tests or a stage of `scripts/check.sh`, and some do not build with GCC 14. A bisect should skip them (`git bisect skip`). Every commit named here is in `main`'s history but one, 713147a, which is in no branch, as its row says; where one was made on a branch before it was merged, the table says so. That stopped being so with the owner's rewrites of 2026-12-03 and 2026-12-05 (written 2026-12-07): each commit here but those of the market_maker stage's row, added on 2026-12-08 (UTC) and named by ids of this history, is named by an id of the earlier history, which `main`'s history no longer holds and which `git bisect skip` in a clone of this history cannot take; `scripts/commit_ids.csv` gives, for each but the one in no branch, the commit of this history with the same tree ("Commit ids of the earlier history, 2026-12-07"). CI ran only on what was pushed, so most commits made on a branch never ran on CI, and a commit not named here is not shown to pass. "By inference" marks a commit that was not itself run but holds the same failing code as one that was.

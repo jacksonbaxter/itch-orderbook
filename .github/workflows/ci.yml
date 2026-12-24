@@ -18,8 +18,9 @@
 # smoke runs are a job each, doing what their stages of scripts/check.sh do. TSan here runs the tests with
 # more than one thread and not its whole stage: on Linux its runtime and
 # tests/oracle/alloc_counter.cpp both define operator new, so the allocation tests do not link.
-# clang-tidy is not run here: the code only Linux compiles has never been held to it, and does
-# not pass.
+# clang-tidy runs here over the parser library alone, in the x86-64 Linux Clang job, so that
+# src/page_map_linux.cpp, which no Mac build compiles, is linted. The tidy stage of
+# scripts/check.sh, run by hand, holds the rest to it.
 #
 # The commit ids job builds nothing. It checks out the whole history and runs
 # scripts/check_commit_ids.py --whole-history, which holds to that history each commit id where
@@ -164,6 +165,12 @@ jobs:
         run: cmake --build --preset release
       - name: Test
         run: ctest --preset release
+      # The parser library, src/page_map_linux.cpp in it, through the tidy preset.
+      - name: Lint the code only Linux compiles
+        if: matrix.llvm && runner.os == 'Linux'
+        run: |
+          cmake --preset tidy
+          cmake --build --preset tidy --target itch_parser
       # ctest prints no output for a test that passes, so this shows which kernels the
       # runner's CPU ran and which it skipped, and the CPU features that decided it, in the
       # kernels' tests and in fuzz_kernels' corpus replay.
