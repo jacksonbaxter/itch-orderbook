@@ -84,8 +84,8 @@ All of this is written for arm64 and x86-64, Linux and macOS, so that a Linux ru
 
 ### Checks
 - [x] ASan and UBSan with no recovery and alignment checks on. TSan for all concurrent code. A sanitizer bug exits 134 on macOS.
-- [x] clang-tidy, and `-Wall -Wextra -Werror`.
-- [x] `.github/workflows/ci.yml`: `ubuntu-24.04` (x86-64, GCC and Clang), `ubuntu-24.04-arm` (arm64), `macos-15` (arm64), an Emscripten job, and since 675a666 a sixth job, on `ubuntu-24.04`, that checks the commit ids on the whole history. Actions pinned to full SHAs. CI produces no benchmark numbers.
+- [x] clang-tidy, and `-Wall -Wextra -Werror`. Not every file is linted: docs/NOTES.md, "What no lint covers".
+- [x] `.github/workflows/ci.yml`: `ubuntu-24.04` (x86-64, GCC and Clang), `ubuntu-24.04-arm` (arm64), `macos-15` (arm64), an Emscripten job, and since 675a666 a sixth job, on `ubuntu-24.04`, that checks the commit ids on the whole history. Since 2026-12-23 also the fast check, ASan with UBSan, TSan and fuzz smoke jobs, all on `ubuntu-24.04`. Actions pinned to full SHAs. CI produces no benchmark numbers.
 - [x] Validate CI locally with actionlint from repo tooling. Record that it has never executed on GitHub. True until it first ran there, at 2810183 (the CI item under "Write-up and iteration").
 - [x] `scripts/check.sh` runs every check.
 - [x] Grep gate: no pointer cast to a multi-byte type over wire bytes, no bare branch hints.
