@@ -3340,7 +3340,23 @@ It saw no WebAssembly code, which needs Emscripten, and not `ring_modes.hpp`, wh
 
 **Why they are left.** 57 of the 67 are in eight files that the published runs on `debian` were built from. A change there must be shown to leave the compiled code as it was, as was done for `src/page_map_linux.cpp`, or the runs made again. The other ten are in the AVX-512 kernel, which has run on neither host, and in two tests; they are left with the rest. None is fixed and none is silenced.
 
-**What else 2026-12-23 changed.** Tests, `scripts/check.sh`, `CMakePresets.json` and `src/page_map_linux.cpp` have changed since the last full check, at 46683b4, and none has run since. The 14 faults for Linux only last ran at 675a666; of the code they change or build, only `src/page_map_linux.cpp` has changed, with the same object from Clang 23.1.4. The nine fuzz targets link the same library, and no other file of theirs has changed.
+**What else 2026-12-23 changed.** Tests, `scripts/check.sh`, `CMakePresets.json` and `src/page_map_linux.cpp` have changed since the full check at 46683b4; the next one is "The full check at 3f5f653", below. The 14 faults for Linux only had last run at 675a666; of the code they change or build, only `src/page_map_linux.cpp` has changed, with the same object from Clang 23.1.4. The nine fuzz targets link the same library, and no other file of theirs has changed.
+
+## The full check at 3f5f653, 2026-12-24
+
+docs/TASKS.md asks for a full check after the last change to anything but documents. It ran on the Mac at 3f5f653, `main` after the changes of 2026-12-23, in a fresh worktree, at low priority with at most 6 jobs, under Python 3.15.3.
+
+**The 18 stages other than the fault matrix** ran from 14:07:33Z to 14:52:09Z. 17 passed and `demo` failed: the page never loaded, so nothing was posted. The browser was Chrome for Testing 161.0.8219.4, as `python3 -m playwright install chromium` fetches it now. Started with the stage's flags it waits on the Mac's login keychain before it loads a page; a bare page that did not load in 12 s loaded in 0.4 s with `--use-mock-keychain`, which gives Chrome a keychain of its own. The demo stage then passed, from 14:55:31Z to 14:57:57Z, in another fresh worktree at the same commit, with `ITCH_BROWSER` naming a script that adds that flag and nothing else: the page was opened, and its 3 replays gave the native digest. No file of the repository changed between the two. The flags are `BROWSER_FLAGS` of `scripts/wasm_bench.py`, which T-WASM-1's runs use too, so they are left; a newer Chrome on macOS needs such a script, or an answer to the prompt.
+
+What skipped there: `test_udp_slot_modes` and `test_udp_ring_modes`, for Linux only, and under TSan `test_node_book_prefault`.
+
+**The fault matrix** ran whole, from 14:52:09Z to 19:47:02Z: 491 control commands with no failure, and 1,951 of 1,951 faults detected. `results/fault_matrix.md` is its page as the run wrote it.
+
+**The 14 faults for Linux only** are all in the `udp_modes` area, which ran at 3f5f653 on a GitHub runner (Ubuntu 24.04, x86-64, Linux 7.0.0, Clang 23.1.4, liburing 2.15 built from its tag), in run 51601975870: 15 control commands with no failure, and 22 of 22 detected, the 14 among them. So none of them needs `debian`. The run before it, 51601413173, ran no fault: the scratch trees link libraries of the release build, which had not been built there.
+
+**After the check** only documents changed, and the words of `scripts/final_review.json` that say how a page was read, from which `results/final_review.md` was written again: no finding, outcome or count moved. At that change `scripts/test_review_report.py` passed, and so did the `review` area, 43 of 43 detected.
+
+**The boxes left open in docs/TASKS.md for a scan.** On 2026-12-24 every version of every file in the history, each commit message and the text of each pull request were searched for addresses, home paths, email addresses, secrets and the names of private hosts; none was found but the author's no-reply address and made-up ones in tests. CI's runs on `main` from 2026-11-11 to 3f5f653 all passed, the last after one job, cut off by a slow package download, was run again. `main` is the only branch left.
 
 ## Commits a bisect should skip
 
