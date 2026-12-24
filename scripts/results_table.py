@@ -1118,16 +1118,28 @@ def book_conditions(text, name):
             f"book {'not tracked' if top == 'not tracked' else 'tracked'}")
 
 
+# The headline's book runs whose code has changed since, the book's headers and bench_replay.cpp
+# among it: the commit each file gives, and that commit's day. A run of later code is not here,
+# so its figure stands without the words.
+CHANGED_SINCE = {"e0f9bb8101a2": "4 November 2026", "9934df5c3b7a": "3 November 2026"}
+
+
+def code_measured(text, name):
+    """", code of 4 November 2026, changed since" for a run in CHANGED_SINCE, else nothing."""
+    day = CHANGED_SINCE.get(header_field(text, "commit", name).split(" ")[0])
+    return f", code of {day}, changed since" if day else ""
+
+
 def book_headline(target, name, text):
-    """A book target's row, with the design it ran and where the day was, in memory or mapped;
-    top-of-book tracking is in RESULTS.md's rows."""
+    """A book target's row, with the design it ran, where the day was, in memory or mapped, and
+    the day of its code if that has changed; top-of-book tracking is in RESULTS.md's rows."""
     bar, measured, host, verdict, gap = targets_headline(target, name, text)
     design = header_field(text, "design", name).split(":")[0]
     source_mode = header_field(text, "input", name).split(":")[0]
     if source_mode not in ("ram", "mapped"):
         raise TableError(f"results/{name}: input is {source_mode!r}")
     where = "day in memory" if source_mode == "ram" else "day mapped"
-    return bar, f"{measured}; `{design}`, {where}", host, verdict, gap
+    return bar, f"{measured}; `{design}`, {where}{code_measured(text, name)}", host, verdict, gap
 
 
 def short_bar(bar):
@@ -1231,8 +1243,8 @@ def unjudged_line(root, target, name):
     if not (machine and system):
         raise TableError(f"results/{name}: {target}'s bar {bar!r} names no host and system")
     return (f"On the {cpu}, {UNJUDGED_WHAT[target]} ({target}) ran at {measured}, the median of "
-            f"{in_words(int(repetitions))} repetitions, {pinned_cores(text, name)}{unsampled} "
-            f"({source(name)}). It has no verdict, since its bar, {figure}, was set on a "
+            f"{in_words(int(repetitions))} repetitions, {pinned_cores(text, name)}{unsampled}"
+            f"{code_measured(text, name)} ({source(name)}). It has no verdict, since its bar, {figure}, was set on a "
             f"{machine} under {system}.")
 
 

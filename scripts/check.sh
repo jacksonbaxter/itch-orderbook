@@ -2,6 +2,7 @@
 # Runs every local check, in sequence, and prints a summary of the stages.
 #
 #     scripts/check.sh              every stage
+#     scripts/check.sh --fast       a few minutes' subset, for every change and for CI
 #     scripts/check.sh --quick      the stages a change should pass before a commit
 #     scripts/check.sh --list       the stages, and which are quick
 #     scripts/check.sh --only NAME  one stage, repeatable
@@ -17,6 +18,12 @@
 # scripts/check_real_day.sh.
 #
 #     scripts/check.sh --without-browser   the demo stage without the page, said so
+#
+# --fast runs stages of its own beside some of the others: the release build and its tests, the
+# acceptance tests (tests/acceptance/) among them, but not test_bench_cli, the slowest; the book,
+# message and reader tests and corpora under ASan and UBSan; and the pages' figures without the
+# generators' own tests. It uses the tools scripts/fetch_tool.py put in build/_tools, unless CXX
+# names a compiler, and it needs no network once they and the dependencies are there.
 #
 # Stages run one at a time and a build uses at most ITCH_CHECK_JOBS jobs, so that no two
 # sanitizer or clang-tidy builds ever overlap. A failed stage does not stop the rest.
@@ -39,6 +46,29 @@ source scripts/git_env.sh || {
   exit 2
 }
 git_env_clear || { echo "check.sh: no stage was run" >&2; exit 2; }
+# GoogleTest's own variables, such as GTEST_FILTER, could make a test binary run fewer tests.
+# shellcheck disable=SC2086
+unset ${!GTEST_@}
+# The tools scripts/fetch_tool.py fetched, before any others, and their Clang as the compiler.
+# With CXX set, only what PATH lacks is taken from them.
+use_fetched_tools() {
+  local bin fetched=""
+  for bin in "$repo_root"/build/_tools/llvm-*/bin "$repo_root"/build/_tools/ninja-*; do
+    [ -d "$bin" ] && fetched="$fetched$bin:"
+  done
+  if [ -n "${CXX:-}" ]; then
+    export PATH="$PATH:${fetched%:}"
+    return
+  fi
+  export PATH="$fetched$PATH"
+  case $(command -v clang++) in
+    "$repo_root"/*) export CC=clang CXX=clang++ ;;
+  esac
+  if [ "$(uname -s)" = Darwin ] && [ -z "${SDKROOT:-}" ]; then
+    SDKROOT=$(xcrun --show-sdk-path) && export SDKROOT
+  fi
+}
+case " $* " in *" --fast "*) use_fetched_tools ;; esac
 # On macOS every sanitizer and fuzz binary the check runs names the toolchain's symbolizer.
 # shellcheck source=scripts/symbolizer_env.sh
 source scripts/symbolizer_env.sh
@@ -153,7 +183,7 @@ stage_readme() {
 }
 
 # Reads .github/workflows with the pinned actionlint, fetched into the build tree. It runs
-# no workflow: the workflow runs on GitHub for every push (docs/NOTES.md, "CI's first runs
+# no workflow: the workflow runs on GitHub for each pull request (docs/NOTES.md, "CI's first runs
 # on GitHub").
 stage_actionlint() { python_test scripts/lint_workflows.py; }
 
@@ -324,6 +354,48 @@ stage_fault_matrix() {
   python_test scripts/fault_matrix.py --log-dir "$log_dir/faults"
 }
 
+# The stages only --fast runs.
+fast_asan_tests="test_book test_messages test_reader test_wire_round_trip"
+fast_asan_fuzzers="fuzz_book fuzz_decode fuzz_reader"
+# The figures on the pages against results/, without the tests of the scripts that check them.
+stage_fast_pages() {
+  python_test scripts/oracle_sessions.py --check &&
+    python_test scripts/results_table.py --check &&
+    python_test scripts/gate_numbers.py --page README.md --page RESULTS.md --page WRITEUP.md \
+      --page docs/DETAILS.md
+}
+# The two builds run side by side: in each, test_book.cpp alone takes most of the time.
+stage_fast_build() {
+  local asan status=0 asan_log=$log_dir/fast_build_asan.log
+  cmake --preset release && cmake --preset asan-ubsan || return 1
+  # shellcheck disable=SC2086
+  cmake --build --preset asan-ubsan --parallel "$jobs" \
+    --target $fast_asan_tests $fast_asan_fuzzers >"$asan_log" 2>&1 &
+  asan=$!
+  cmake --build --preset release --parallel "$jobs" || status=1
+  wait "$asan" || status=1
+  cat "$asan_log"
+  return "$status"
+}
+# ctest does not fail for a test that skipped or is disabled, so each acceptance test must also
+# say Passed.
+stage_fast_tests() {
+  local name acceptance="test_books_agree test_planted_bug test_wire_round_trip"
+  local results=$log_dir/fast_ctest.log
+  # shellcheck disable=SC2086
+  ctest_listed test_bench_cli $acceptance &&
+    ctest --preset release -E '^test_bench_cli$' | tee "$results" || return 1
+  for name in $acceptance; do
+    grep -Eq " $name \.+ +Passed " "$results" || { echo "$name did not pass: skipped or not run"; return 1; }
+  done
+}
+stage_fast_asan() {
+  local ctest_preset=asan-ubsan
+  # shellcheck disable=SC2086
+  ctest_only $fast_asan_tests ${fast_asan_fuzzers//fuzz_/corpus_fuzz_}
+}
+fast_names="toolchain format gates corpus fast_pages fast_build fast_tests fast_asan"
+
 stage_names=""
 quick_names=""
 register() { # name [quick]
@@ -354,10 +426,12 @@ register demo
 register fault_matrix
 
 selected=$stage_names
+fast=0
 only=""
 while [ $# -gt 0 ]; do
   case $1 in
     --quick) selected=$quick_names ;;
+    --fast) selected=$fast_names fast=1 ;;
     --only)
       [ $# -ge 2 ] || { echo "--only needs a stage name" >&2; exit 2; }
       case " $stage_names " in
@@ -376,7 +450,7 @@ while [ $# -gt 0 ]; do
       done
       exit 0
       ;;
-    *) echo "usage: scripts/check.sh [--quick] [--list] [--only NAME]... [--without-browser]" >&2; exit 2 ;;
+    *) echo "usage: scripts/check.sh [--fast] [--quick] [--list] [--only NAME]... [--without-browser]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -387,6 +461,7 @@ fi
 mkdir -p "$log_dir"
 summary=""
 failed=0
+failed_names=""
 partial=""
 for name in $selected; do
   log=$log_dir/$name.log
@@ -398,6 +473,7 @@ for name in $selected; do
   else
     verdict=FAIL
     failed=$((failed + 1))
+    failed_names="$failed_names $name"
   fi
   elapsed=$((SECONDS - started))
   # A stage that passed but left part of its work undone says what, and is not a bare ok.
@@ -422,6 +498,7 @@ echo "stage          verdict    time  log"
 printf '%s' "$summary"
 if [ "$failed" -ne 0 ]; then
   echo "check: FAILED, $failed of $(echo $selected | wc -w | tr -d ' ') stages"
+  [ "$fast" -eq 0 ] || echo "failed:$failed_names"
   exit 1
 fi
 if [ -n "$partial" ]; then

@@ -724,12 +724,13 @@ class ResultsTable(unittest.TestCase):
                       "does catch allocations | Apple M4 Max | met |", alloc)
         # The gap in words, so that it cannot be read as a factor; the host by its core's name.
         self.assertIn("| ≥ 16.4 M msg/s (Ryzen 7 9700X) | 5.15 M msg/s; `paged-flat`, day in "
-                      "memory | Zen 1 host | **missed**: 11.25 M msg/s short |", book)
+                      "memory, code of 4 November 2026, changed since | Zen 1 host | "
+                      "**missed**: 11.25 M msg/s short |", book)
         # Each gap is named as the ratio's shortfall, and an aged heap is said in words.
         self.assertIn("| ≥ 4.0× the map book's throughput, same run (a ratio on one host) | 2.54× "
                       "a `std::map` book on a fresh heap; 2.81× one on an aged heap (fragmented "
-                      "first, then churned before each add); `paged-flat`, day in memory | Zen 1 "
-                      "host | **missed**: "
+                      "first, then churned before each add); `paged-flat`, day in memory, "
+                      "code of 4 November 2026, changed since | Zen 1 host | **missed**: "
                       "the ratio 1.46 short of the bar on a fresh heap, 1.19 short on an aged "
                       "one |", design)
         # An engine event is said, beside the messages/s that is not the bar's unit.
@@ -881,7 +882,8 @@ class ResultsTable(unittest.TestCase):
     def test_the_mac_figure_stands_under_the_table_with_no_verdict(self):
         self.assertEqual(self.unjudged(), [
             "On the Apple M4 Max, the same full-depth rebuild (T-BOOK-1) ran at 21.87 M msg/s, the "
-            "median of three repetitions, not pinned and with no load sampler beside it "
+            "median of three repetitions, not pinned and with no load sampler beside it, "
+            "code of 3 November 2026, changed since "
             f"([{UNJUDGED_BOOK}]({UNJUDGED_BOOK})). It has no verdict, since its bar, ≥ 16.4 M "
             "msg/s, was set on a Ryzen 7 9700X under x86 Linux."])
         # A run under the sampler rule carries no such words.
@@ -889,6 +891,11 @@ class ResultsTable(unittest.TestCase):
         code, output = self.run_table()
         self.assertNotIn("no load sampler", output[output.index("README.md:\n"):])
         self.assertFalse(any("21.87" in row for row in self.headline()))
+
+    def test_a_book_run_of_later_code_is_not_called_changed_since(self):
+        self.assertEqual(sum("changed since" in row for row in self.headline()), 2)
+        self.edit(HEADLINE_BOOK, "- commit: e0f9bb8101a2", "- commit: 1234567890ab")
+        self.assertFalse(any("changed since" in row for row in self.headline()))
 
     def test_the_mac_figure_follows_its_file(self):
         self.edit(UNJUDGED_BOOK, "| rate 21.87 M msg/s | host differs",

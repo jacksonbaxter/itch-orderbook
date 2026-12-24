@@ -292,3 +292,5 @@ if(ITCH_BUILD_TOOLS AND ITCH_BUILD_BENCH)
             "${CMAKE_CURRENT_BINARY_DIR}/demo_cli")
   set_tests_properties(test_demo_cli PROPERTIES LABELS unit)
 endif()
+
+add_subdirectory(acceptance)

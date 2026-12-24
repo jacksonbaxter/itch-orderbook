@@ -5,8 +5,9 @@ Each test copies check.sh into a scratch repo whose tools are stubs on PATH (cma
 ninja, clang-format, clang-tidy, a compiler and python3), so no stage builds or runs anything
 real. Of the tools in the stubs folder, only git is real: a link to the git the test's own
 PATH finds, as check.sh asks it for its list of repository-location variables before anything
-runs. The ctest stub lists the tests the test gives it and records every other call; the
-python3 stub records its arguments and exits 0.
+runs. The ctest stub lists the tests the test gives it, and records every other call and says
+each test passed, or skipped if STUB_SKIPS names it; the python3 stub records its arguments and
+exits 0.
 
     python3 -B scripts/test_check_sh.py
 """
@@ -30,6 +31,9 @@ BENCH_TESTS = ["test_bench_platform", "test_bench_platform_cross_core", "test_be
                "test_bench_backtest_cli", "test_bench_counts_cli", "test_bench_variants_cli",
                "test_bench_spsc_cli", "test_bench_kernels_cli", "test_bench_udp_cli",
                "test_bench_walks_cli", "test_walk_counts"]
+FAST_ASAN_TESTS = ["test_book", "test_messages", "test_reader", "test_wire_round_trip",
+                   "corpus_fuzz_book", "corpus_fuzz_decode", "corpus_fuzz_reader"]
+ACCEPTANCE_TESTS = ["test_books_agree", "test_planted_bug", "test_wire_round_trip"]
 DEMO_TESTS = ["test_demo_replay", "test_demo_cli", "test_alloc"]
 
 # One file for each pattern the bench stage reads.
@@ -55,6 +59,12 @@ for arg in "$@"; do
   fi
 done
 echo "ctest $*" >> "$STUB_DIR/calls"
+[ -z "${GTEST_FILTER:-}" ] || echo "GTEST_FILTER $GTEST_FILTER" >> "$STUB_DIR/calls"
+while read -r name; do
+  verdict='   Passed'
+  [ "$name" != "${STUB_SKIPS:-}" ] || verdict='***Skipped'
+  echo "1/9 Test #1: $name ......$verdict    0.01 sec"
+done < "$STUB_DIR/ctest_names"
 """
 
 RECORDING_STUB = """#!/bin/sh
@@ -175,6 +185,52 @@ class CheckSh(unittest.TestCase):
         self.assertIn("python3 -B scripts/fuzz_report.py check results/fuzz_30min_a.md\n", calls)
         self.assertEqual(calls.count("results/parse_rate_a.md"), 1, calls)
         self.assertIn("ctest --preset release -R ^(" + "|".join(BENCH_TESTS) + ")$\n", calls)
+
+    def fast_repo(self):
+        """What the stages of --fast read and run besides the stubs, and every test they name."""
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "a.cpp").write_text("", encoding="utf-8")
+        for name in ("include", "tests", "tools", "fuzz", "bench"):
+            (self.repo / name).mkdir()
+        self.known_tests(sorted({"test_bench_cli", *ACCEPTANCE_TESTS, *FAST_ASAN_TESTS}))
+
+    def test_fast_runs_the_release_suite_but_one_and_the_asan_tests_it_names(self):
+        self.fast_repo()
+        run = self.check("--fast")
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertIn("ctest --preset release -E ^test_bench_cli$\n", self.calls())
+        self.assertIn("ctest --preset asan-ubsan -R ^(" + "|".join(FAST_ASAN_TESTS) + ")$\n",
+                      self.calls())
+
+    def test_fast_runs_every_stage_past_a_failure_and_names_the_failed_last(self):
+        self.fast_repo()
+        self.stub("clang-format", "#!/bin/sh\nexit 1\n")
+        self.stub("cmake", '#!/bin/sh\ncase "$*" in *--target*) exit 1 ;; esac\n')
+        run = self.check("--fast")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertEqual(run.stdout.splitlines()[-1], "failed: format fast_build")
+        self.assertIn("ctest --preset asan-ubsan -R", self.calls())
+
+    def test_fast_fails_when_an_acceptance_test_is_gone(self):
+        self.fast_repo()
+        self.known_tests(["test_bench_cli", *FAST_ASAN_TESTS, "test_books_agree"])
+        run = self.check("--fast")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("ctest knows no test named test_planted_bug", self.log("fast_tests"))
+
+    def test_fast_fails_when_an_acceptance_test_skips(self):
+        self.fast_repo()
+        for name in ACCEPTANCE_TESTS:
+            with self.subTest(name=name):
+                run = self.check("--fast", STUB_SKIPS=name)
+                self.assertEqual(run.stdout.splitlines()[-1], "failed: fast_tests")
+                self.assertIn(f"{name} did not pass", self.log("fast_tests"))
+
+    def test_a_test_filter_in_the_environment_does_not_reach_ctest(self):
+        run = self.check("--only", "oracle", GTEST_FILTER="One.*")
+        self.assertEqual(run.returncode, 0, run.stdout)
+        self.assertIn("ctest --preset release", self.calls())
+        self.assertNotIn("GTEST_FILTER", self.calls())
 
     def test_the_demo_stage_fails_without_a_browser_and_says_how_to_name_one(self):
         run = self.check("--only", "demo")
