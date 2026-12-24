@@ -3312,6 +3312,36 @@ The x86-64 Linux Clang job now builds `itch_parser` with the tidy preset after i
 
 The file had four findings, all fixed with no NOLINT: a stream that could be const, a signed `21` shifted into the `mmap` flags, `%` beside `-` without parentheses, and a constructor two over the complexity limit. The pool arms of T-ARENA-1's runs on `debian` map their pages through this file. Their measured code is unchanged: built there with Clang 23.1.4, with and without the frame-pointer flags, the object file is byte-identical before and after, and with GCC 14 only the name of one local symbol differs. So no figure moves and nothing was measured again.
 
+## What no lint covers, 2026-12-23
+
+clang-tidy runs in two places. CI lints `itch_parser` on x86-64 Linux: `src/parser.cpp`, `src/page_map.cpp`, `src/page_map_linux.cpp` and the four headers of `include/itch/` they include. The tidy stage of `scripts/check.sh`, run by hand on the Mac, lints the 71 of the tree's 81 `.cpp` files that a Mac build compiles, and what they include, reading only the macOS and arm64 side of each `#if`. The CI comment and the README said that stage held the rest, which was not so. Linted by neither:
+
+- **Sources:** `bench/asm/neon.cpp`, `scalar.cpp`, `wasm.cpp` and `x86.cpp`, `bench/wasm/e11.cpp`, `src/demo_smoke.cpp`, `src/page_map_posix.cpp`, `src/wasm_smoke.cpp` and `src/wasm_kernels_smoke.cpp`.
+- **Headers:** `bench/asm/functions.hpp`, and in `include/itch/kernels/` `avx2.hpp`, `avx512vbmi.hpp`, `ssse3.hpp`, `wasm.hpp` and `arch/x86_64/`, `arch/wasm/` and `arch/generic/kernels_built.hpp`.
+- **The Linux-only and x86-only parts** of `bench/platform/` `counters.hpp`, `memory.hpp`, `timer.hpp`, `sysinfo.hpp`, `affinity.hpp` and `cross_core.hpp`; of `bench/udp/` `ring_modes.hpp`, `socket_modes.hpp` and `kernel_counters.hpp`; of `bench/bench_replay.cpp`, `bench_parse.cpp` and `bench_udp.cpp`; and of `tests/test_bench_platform.cpp`, `test_node_book.cpp`, `test_udp.cpp` and `test_spsc.cpp`.
+
+**What a lint of them finds.** The whole tidy preset was built once on x86-64 Linux with Clang 23.1.4, at 6a24ecb's code, in 17 m 50 s. Beside the four findings in `src/page_map_linux.cpp`, since fixed, it gave 67 in 11 files:
+
+| File | Findings |
+|---|---|
+| `include/itch/kernels/ssse3.hpp` | 13 |
+| `include/itch/kernels/avx2.hpp` | 12 |
+| `bench/platform/counters.hpp` | 12 |
+| `include/itch/kernels/avx512vbmi.hpp` | 7 |
+| `include/itch/kernels/arch/x86_64/kernels_built.hpp` | 6 |
+| `bench/platform/memory.hpp` | 5 |
+| `bench/platform/timer.hpp` | 4 |
+| `bench/udp/socket_modes.hpp` | 4 |
+| `tests/test_node_book.cpp` | 2 |
+| `bench/bench_udp.cpp` | 1 |
+| `tests/test_bench_platform.cpp` | 1 |
+
+It saw no WebAssembly code, which needs Emscripten, and not `ring_modes.hpp`, which needs liburing, so those may hold more.
+
+**Why they are left.** 57 of the 67 are in eight files that the published runs on `debian` were built from. A change there must be shown to leave the compiled code as it was, as was done for `src/page_map_linux.cpp`, or the runs made again. The other ten are in the AVX-512 kernel, which has run on neither host, and in two tests; they are left with the rest. None is fixed and none is silenced.
+
+**What else 2026-12-23 changed.** Tests, `scripts/check.sh`, `CMakePresets.json` and `src/page_map_linux.cpp` have changed since the last full check, at 46683b4, and none has run since. The 14 faults for Linux only last ran at 675a666; of the code they change or build, only `src/page_map_linux.cpp` has changed, with the same object from Clang 23.1.4. The nine fuzz targets link the same library, and no other file of theirs has changed.
+
 ## Commits a bisect should skip
 
 The history is kept as it was made, so some commits in it fail one of their own tests or a stage of `scripts/check.sh`, and some do not build with GCC 14. A bisect should skip them (`git bisect skip`). Every commit named here is in `main`'s history but one, 713147a, which is in no branch, as its row says; where one was made on a branch before it was merged, the table says so. That stopped being so with the owner's rewrites of 2026-12-03 and 2026-12-05 (written 2026-12-07): each commit here but those of the market_maker stage's row, added on 2026-12-08 (UTC) and named by ids of this history, is named by an id of the earlier history, which `main`'s history no longer holds and which `git bisect skip` in a clone of this history cannot take; `scripts/commit_ids.csv` gives, for each but the one in no branch, the commit of this history with the same tree ("Commit ids of the earlier history, 2026-12-07"). CI ran only on what was pushed, so most commits made on a branch never ran on CI, and a commit not named here is not shown to pass. "By inference" marks a commit that was not itself run but holds the same failing code as one that was.

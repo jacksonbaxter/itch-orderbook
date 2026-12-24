@@ -20,7 +20,9 @@
 # tests/oracle/alloc_counter.cpp both define operator new, so the allocation tests do not link.
 # clang-tidy runs here over the parser library alone, in the x86-64 Linux Clang job, so that
 # src/page_map_linux.cpp, which no Mac build compiles, is linted. The tidy stage of
-# scripts/check.sh, run by hand, holds the rest to it.
+# scripts/check.sh, run by hand on the Mac, lints what a Mac build compiles. Nothing lints the
+# rest of the code that only Linux, x86-64 or WebAssembly compiles: docs/NOTES.md, "What no lint
+# covers".
 #
 # The commit ids job builds nothing. It checks out the whole history and runs
 # scripts/check_commit_ids.py --whole-history, which holds to that history each commit id where
