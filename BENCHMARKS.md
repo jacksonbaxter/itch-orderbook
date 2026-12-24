@@ -491,7 +491,7 @@ Drawn from a review of 28 ITCH and order-book repos plus low-latency C++ librari
 
 ### Where this repo stands
 
-Read from the tree on 2026-12-24. Of the 32 criteria, 16 are met, 13 in part and 3 not; a row that says met names any exception it has. Not done: mutation testing with a kill rate (20), a gate on speed regressions (26) and a full day at recorded feed timing with corrected tails (28). Nor is there a `-fno-exceptions` build (12), or any upload of a crash CI finds (16). "By hand" means a stage of `scripts/check.sh` that CI does not run.
+Read from the tree on 2026-12-24. Of the 32 criteria, 15 are met, 14 in part and 3 not; a row that says met names any exception it has. Not done: mutation testing with a kill rate (20), a gate on speed regressions (26) and a full day at recorded feed timing with corrected tails (28). Nor is there a `-fno-exceptions` build (12), or any upload of a crash CI finds (16). "By hand" means a stage of `scripts/check.sh` that CI does not run.
 
 | # | Here | Evidence, and what is missing |
 |---|---|---|
@@ -503,7 +503,7 @@ Read from the tree on 2026-12-24. Of the 32 criteria, 16 are met, 13 in part and
 | 6 | met | `tests/test_book.cpp`, locate 65535 and reference 2^64-1, under ASan in CI. This holds for the fast book; the `std::map` baseline, `include/itch/map_book.hpp`, grows with the live orders and has no bound |
 | 7 | met | `tests/test_book.cpp`, `AnotherLocatesOrderIsRefused` for `E`, `D` and `U`, and the `unknown_order` cases for `E`, `C`, `X`, `D` and `U`; `tests/acceptance/test_books_agree.py:81-84` sends all five with another symbol's locate |
 | 8 | met | the gate `no-abort-on-wire`, which reads the calls it names and so misses a container's throwing `.at()`; the `fuzz` preset is a Debug build, in CI's "Fuzz smoke". This holds for the fast book; the `std::map` baseline throws `std::bad_alloc` when an allocation fails |
-| 9 | met | the `static_assert`s of `include/itch/book_types.hpp` and `book_levels.hpp`, but none holds the alignment of either `Top` or of `BookOp` (`book_op.hpp`), nor that `BookOp` is trivially copyable; `include/itch/spsc.hpp` pads to the build's `ITCH_CACHE_LINE`, not to the standard's constant |
+| 9 | in part | the `static_assert`s of `include/itch/book_types.hpp` and `book_levels.hpp`, but none holds the alignment of either `Top` or of `BookOp` (`book_op.hpp`), nor that `BookOp` is trivially copyable; `include/itch/spsc.hpp` pads to the build's `ITCH_CACHE_LINE`, not to the standard's constant |
 | 10 | in part | the pool arms' pages and what they obtained are in `results/alloc_arms_*.md`. The default book's arrays are plain vectors, on huge pages only where the host gives them unasked, and its results files do not record it: the huge pages on their `page_size` line are those of the latency samples' buffer |
 | 11 | met | `itch_alloc` on 12302019 and `tests/test_alloc.cpp`, which counts each form of `new` and has a control book that allocates (T-ALLOC-1) |
 | 12 | in part | the default book makes no virtual call. No preset or CI job builds with `-fno-exceptions` |
