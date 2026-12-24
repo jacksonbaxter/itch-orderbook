@@ -2166,7 +2166,7 @@ The 1,000,000-order schedule shows that per-order `ahead` updates are the other 
 - **What the README says of the UDP replay.** S1 is built and tested everywhere, S2 to S4 on Linux, CI included, and U1 to U5, which need liburing, have never been compiled, since neither CI nor the Mac has it. No mode is measured yet.
 - **Links.** No README link names a branch: every link is relative, apart from the local address the demo server prints.
 
-**The README's three figures, later the same day.** The three figures that say most about the project should each be at the top of the README, where a first-time reader finds them without opening RESULTS.md: 0 divergences over 10 sessions (T-ORACLE-2, already there), T-BOOK-1 on `debian`, and T-BOOK-1 on the Mac.
+**The README's three figures, later the same day.** The top of the README now gives three figures: 0 divergences over 10 sessions (T-ORACLE-2, already there), T-BOOK-1 on `debian`, and T-BOOK-1 on the Mac.
 
 - T-BOOK-1 on `debian`, from P-0015's `paged-flat` file with the day in memory, replaces T-BOOK-2 in the headline; T-BOOK-2 stays in RESULTS.md. T-LAT-2 now comes from the same file, so the two book rows are one run. Both are missed, so the headline still shows a miss.
 - A book row's measured cell names the design, the input and whether the top was tracked, read from the file's header.
@@ -3354,9 +3354,11 @@ What skipped there: `test_udp_slot_modes` and `test_udp_ring_modes`, for Linux o
 
 **The 14 faults for Linux only** are all in the `udp_modes` area, which ran at 3f5f653 on a GitHub runner (Ubuntu 24.04, x86-64, Linux 7.0.0, Clang 23.1.4, liburing 2.15 built from its tag), in run 51601975870: 15 control commands with no failure, and 22 of 22 detected, the 14 among them. So none of them needs `debian`. The run before it, 51601413173, ran no fault: the scratch trees link libraries of the release build, which had not been built there.
 
-**After the check** only documents changed, and the words of `scripts/final_review.json` that say how a page was read, from which `results/final_review.md` was written again: no finding, outcome or count moved. At that change `scripts/test_review_report.py` passed, and so did the `review` area, 43 of 43 detected.
+**After the check** only documents changed, and the words of `scripts/final_review.json` that say how a page was read, from which `results/final_review.md` was written again. The wording of one finding, r26-7, changed with them; no severity, outcome or count did. At that change `scripts/test_review_report.py` passed, and so did the `review` area, 43 of 43 detected.
 
 **The boxes left open in docs/TASKS.md for a scan.** On 2026-12-24 every version of every file in the history, each commit message and the text of each pull request were searched for addresses, home paths, email addresses, secrets and the names of private hosts; none was found but the author's no-reply address and made-up ones in tests. CI's runs on `main` from 2026-11-11 to 3f5f653 all passed, the last after one job, cut off by a slow package download, was run again. `main` is the only branch left.
+
+**The rule for what goes to `main`.** docs/TASKS.md asks that such a commit first pass every stage but the fault matrix in a fresh worktree. The heads of pull requests 1, 3 and 4, merged on 2026-12-23, did not: the demo stage was run at none of them, and it was the one that then failed at 3f5f653. Nor had the first commits that record this check: at 1bfad4b only the format, gates, actionlint, readme, script_tests, bench and market_maker stages had run, and after a last edit to docs/TASKS.md only the gates. All 18 are run at the last commit of that branch, and its pull request says what they gave, since a commit cannot record its own run. `main` has moved by merge commits since pull request 1, not by fast-forward.
 
 ## Commits a bisect should skip
 
