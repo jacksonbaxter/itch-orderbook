@@ -24,6 +24,9 @@ namespace itch {
 
 namespace {
 
+// MAP_HUGE_2MB, which <sys/mman.h> does not define: the page's log2 in the flag's own bits.
+constexpr int kHuge2MiB = static_cast<int>(21U << MAP_HUGE_SHIFT);
+
 [[nodiscard]] std::size_t round_up(std::size_t bytes, std::size_t page) noexcept {
   return (bytes + page - 1) / page * page;
 }
@@ -34,7 +37,7 @@ namespace {
 }
 
 [[nodiscard]] std::string read_text(const char* path) {
-  std::ifstream in{path};
+  const std::ifstream in{path};
   std::stringstream text;
   text << in.rdbuf();
   return text.str();
@@ -90,7 +93,7 @@ PageMapping::PageMapping(std::size_t bytes, PageRequest request) {
   if (request == PageRequest::explicit_huge) {
     length = round_up(wanted, kHugePage);
     void* at = ::mmap(nullptr, length, PROT_READ | PROT_WRITE,
-                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_HUGETLB | (21 << MAP_HUGE_SHIFT), -1, 0);
+                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_HUGETLB | kHuge2MiB, -1, 0);
     if (at == MAP_FAILED) {
       report_.how =
           std::format("{}, so nothing was mapped: explicit takes no fallback; nr_hugepages {}; {}",
@@ -105,11 +108,13 @@ PageMapping::PageMapping(std::size_t bytes, PageRequest request) {
     report_.how = "mmap with MAP_HUGETLB and MAP_HUGE_2MB accepted";
   } else {
     const bool huge = request != PageRequest::base;
+    // Aligned to 2 MiB, or transparent hugepages cannot back the first and last of it.
+    std::size_t slack = 0;
     if (huge) {
       length = round_up(wanted, kHugePage);
+      slack = kHugePage;
     }
-    // Aligned to 2 MiB, or transparent hugepages cannot back the first and last of it.
-    reserved_ = huge ? length + kHugePage : length;
+    reserved_ = length + slack;
     void* at =
         ::mmap(nullptr, reserved_, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (at == MAP_FAILED) {
@@ -121,7 +126,7 @@ PageMapping::PageMapping(std::size_t bytes, PageRequest request) {
     data_ = static_cast<std::byte*>(at);
     if (huge) {
       const auto address = std::bit_cast<std::uintptr_t>(at);
-      data_ += (kHugePage - address % kHugePage) % kHugePage;
+      data_ += (kHugePage - (address % kHugePage)) % kHugePage;
     }
     const int advice = huge ? MADV_HUGEPAGE : MADV_NOHUGEPAGE;
     const std::string_view name = huge ? "madvise(MADV_HUGEPAGE)" : "madvise(MADV_NOHUGEPAGE)";
