@@ -8,7 +8,7 @@ Full plan through to the done criteria. Tick items when done, and add anything n
 - [x] Firm talks, papers, vendor figures (`firm-talks.md`)
 - [x] Sample files, terms, ITCH 5.0 spec (`data-spec.md`)
 - [x] SIMD against scalar, instruction costs, cross-platform plan (`simd.md`)
-- [x] Code-quality bar (`code-quality.md`)
+- [x] Code-quality bar (`code-quality.md`). Which of its criteria the repo meets: BENCHMARKS.md, "Where this repo stands"
 - [x] Timers, counters, pinning, WASM limits (`measurement.md`)
 - [x] Trade-print verification references (`trade-verification.md`)
 - [x] Backtester models, fees, latency (`backtester.md`)
