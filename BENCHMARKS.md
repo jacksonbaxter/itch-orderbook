@@ -252,7 +252,7 @@ A replay running flat out measures service time, not response time to an arrival
 
 ## Trade-print verification
 
-T-TRADE-1, 2, 3 and 5 are the trade-print checks. T-TRADE-4 is held and is not one of them.
+T-TRADE-1, 2, 3 and 5 are the trade-print checks. T-TRADE-4 is dropped, because of Cboe's terms, and is not one of them.
 
 My sentence cannot hold for two whole classes. `P` references no visible order, and `Q` is a bulk print. `P` and `Q` are each counted and reported per the per-type table, so the reader can see where my sentence was refined and why. Non-printable `C` volume is already inside `Q`, so summing it would double-count. The full per-type table is in `trade-verification.md`, a private research note, not in this repository, under "Proposed check definitions", and docs/TASKS.md carries it. No tolerance applies anywhere.
 
@@ -278,11 +278,11 @@ Per type: `E` must hit a live order, deducting at the order's price. `C` must hi
 - **Status:** `VERIFIED`
 
 ### T-TRADE-4: whole-day venue volume against Cboe
-- **Target:** held. No Cboe data in this project until I decide. Scripts do not fetch it, no check, result, README or WRITEUP.md depends on it, and no further joins are run. The check it would be, if allowed: per tape, shares and trade count equal, and notional equal, on 12302019 and 10302019. The Cboe figures are deliberately not in this file.
+- **Target:** dropped on 2026-12-28, for good, because of Cboe's terms, below. This project uses no Cboe data: scripts do not fetch it, no check, result, README or WRITEUP.md depends on it, and no further joins are run. The check it would have been: per tape, shares and trade count equal, and notional equal, on 12302019 and 10302019. The Cboe figures are deliberately not in this file.
 - **Source:** [market_history_2019.csv](https://cdn.cboe.com/resources/us/equities/market-statistics/historical-market-volume/market_history_2019.csv), TV-13, TV-14.
 - **Why it matters:** published per-symbol ITCH sums tie to this file exactly on 2019-12-30 and 2019-08-30 (TV-14), across all three tapes, once test symbols are removed. The session reran the 2019-12-30 join and got the same result. That is the strongest outside check found, and no prior project appears to have run it.
 - **Terms:** [Cboe's terms](https://www.cboe.com/terms) bar using its materials "to verify or correct other data or information" without consent, subject to fair use (TV-26). A free consolidated per-symbol whole-day figure for Nasdaq does not exist (TV-30).
-- **Status:** `HELD`. Use in this project waits on my decision. `check_benchmark_sources.py` holds no Cboe figures and fetches nothing from Cboe.
+- **Status:** `DROPPED`. `check_benchmark_sources.py` holds no Cboe figures and fetches nothing from Cboe.
 
 ### T-TRADE-5: continuous executions hit the best price
 - **Target:** every `E` with the market open and the symbol in state `T` executes at the best price level on its side: 5,683,178 of 5,683,178 on 12302019. Hard, with no tolerance. Queue-front share is reported, not gated: published 5,672,613, or 99.8141%.

@@ -34,7 +34,7 @@ One row a target of [BENCHMARKS.md](BENCHMARKS.md), in its order. A target's one
 | T-TRADE-1 | order lifecycle balance (the independent internal pair) | met | macOS: 10 PASS |
 | T-TRADE-2 | cross volume per symbol against Nasdaq's CrossStats | met | macOS: 9 PASS, 1 NOT AVAILABLE |
 | T-TRADE-3 | continuous volume against SEC MIDAS | **missed** | macOS: 6 PASS, 4 FAIL |
-| T-TRADE-4 | whole-day venue volume against Cboe | no verdict | held, so not run |
+| T-TRADE-4 | whole-day venue volume against Cboe | no verdict | dropped, so not run: the terms of the source bar this use without consent |
 | T-TRADE-5 | continuous executions hit the best price | **missed** | macOS: 8 PASS, 2 FAIL |
 | T-BT-1 | replay rate with queue simulation on | met | debian: 1 met; macOS: 1 host differs |
 | T-BT-2 | validity gates | met | held by tests, not by a results file: test_backtest, test_backtest_validity, test_backtest_cli |

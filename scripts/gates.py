@@ -131,7 +131,7 @@ TAG = re.compile(r"<[^>]*>")
 JS_STRING = re.compile(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`", re.DOTALL)
 JS_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
-# scripts/test_fetch_data.py asserts that the data scripts do not name the held vendor,
+# scripts/test_fetch_data.py asserts that the data scripts do not name the vendor kept out,
 # so it has to name it.
 HELD_VENDOR_EXEMPT = {"scripts/test_fetch_data.py"}
 
@@ -1231,8 +1231,8 @@ def gates():
              scan_lines(PRIVATE_ADDRESS, "private address: {}"), lambda root: list(walk(root))),
         Gate("private-name", "no result, flamegraph, code or script names this machine or its user",
              private_name, results_files),
-        Gate("held-vendor", "the vendor held in docs/NOTES.md appears in no code, script or result",
-             held_vendor, lambda root: list(walk(root))),
+        Gate("held-vendor", "the vendor whose terms rule out T-TRADE-4 appears in no code, script "
+             "or result", held_vendor, lambda root: list(walk(root))),
         Gate("no-conditional-compilation", "no hooks or test-only #if in parser code",
              preprocessor_condition, lambda root: cxx_files(root, PRODUCTION_CODE)),
         Gate("no-abort-on-wire", "no assert, throw or abort in parser code; it reads the calls "

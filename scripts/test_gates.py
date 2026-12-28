@@ -382,7 +382,7 @@ class Gates(unittest.TestCase):
                 self.assert_only_gate_fails("held-vendor", name, f"name = '{VENDOR.lower()}'\n")
 
     def test_prose_may_discuss_the_held_vendor(self):
-        self.assert_passes("docs/NOTES.md", f"{VENDOR} stays held until the user decides.\n")
+        self.assert_passes("docs/NOTES.md", f"{VENDOR}'s terms rule out T-TRADE-4.\n")
 
     def test_no_conditional_compilation(self):
         for directive in ("#ifdef ITCH_FAULT\n", "#if defined(TESTING)\n", "#  ifndef X\n"):
