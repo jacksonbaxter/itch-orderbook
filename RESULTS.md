@@ -34,7 +34,7 @@ One row a target of [BENCHMARKS.md](BENCHMARKS.md), in its order. A target's one
 | T-TRADE-1 | order lifecycle balance (the independent internal pair) | met | macOS: 10 PASS |
 | T-TRADE-2 | cross volume per symbol against Nasdaq's CrossStats | met | macOS: 9 PASS, 1 NOT AVAILABLE |
 | T-TRADE-3 | continuous volume against SEC MIDAS | **missed** | macOS: 6 PASS, 4 FAIL |
-| T-TRADE-4 | whole-day venue volume against Cboe | no verdict | held, so not run |
+| T-TRADE-4 | whole-day venue volume against Cboe | no verdict | dropped, so not run: the terms of the source bar this use without consent |
 | T-TRADE-5 | continuous executions hit the best price | **missed** | macOS: 8 PASS, 2 FAIL |
 | T-BT-1 | replay rate with queue simulation on | met | debian: 1 met; macOS: 1 host differs |
 | T-BT-2 | validity gates | met | held by tests, not by a results file: test_backtest, test_backtest_validity, test_backtest_cli |
@@ -179,7 +179,7 @@ Each results file is rendered by its driver from raw records (per-pass timings, 
 | PRINTS | 10182019 | Darwin arm64 Apple M4 Max | PASS | 0 violations; the same on 1 arm | `f160447` | [results/trades_10182019.md](results/trades_10182019.md) |
 | PRINTS | 10302019 | Darwin arm64 Apple M4 Max | PASS | 0 violations; the same on 4 arms | `f160447` | [results/trades_10302019.md](results/trades_10302019.md) |
 | PRINTS | 12302019 | Darwin arm64 Apple M4 Max | PASS | 0 violations; the same on 4 arms | `f160447` | [results/trades_12302019.md](results/trades_12302019.md) |
-| Fault matrix | none | Darwin arm64 | 1951 of 1951 detected | all areas; controls: 491 commands, 0 failed; 14 faults for Linux only are not run on this host, and their run on a host of that system is recorded in docs/NOTES.md | `46683b4` | [results/fault_matrix.md](results/fault_matrix.md) |
+| Fault matrix | none | Darwin arm64 | 1951 of 1951 detected | all areas; controls: 491 commands, 0 failed; 14 faults for Linux only are not run on this host, and their run on a host of that system is recorded in docs/NOTES.md | `7215469` | [results/fault_matrix.md](results/fault_matrix.md) |
 | Final review | none | none | complete: every finding listed is settled, every reviewer reported. One finding of the acceptance gate's reader, a BLOCK, is not listed here, because it is a question of presentation that is decided outside this record, after it closes. | 28 reviewers, 583 findings (6 BLOCK, 268 FIX, 309 NOTE); 330 fixed, 73 known limit, 180 no change needed | `de0e39a` | [results/final_review.md](results/final_review.md) |
 | Fuzzing | none | macOS | 9 of 9 clean | every target 1,800 s, exit 0 and 0 crashes | `aef684f3dd86` | [results/fuzz_30min_mac.md](results/fuzz_30min_mac.md) |
 

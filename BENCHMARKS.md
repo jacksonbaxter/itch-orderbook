@@ -252,7 +252,7 @@ A replay running flat out measures service time, not response time to an arrival
 
 ## Trade-print verification
 
-T-TRADE-1, 2, 3 and 5 are the trade-print checks. T-TRADE-4 is held and is not one of them.
+T-TRADE-1, 2, 3 and 5 are the trade-print checks. T-TRADE-4 is dropped, because of Cboe's terms, and is not one of them.
 
 My sentence cannot hold for two whole classes. `P` references no visible order, and `Q` is a bulk print. `P` and `Q` are each counted and reported per the per-type table, so the reader can see where my sentence was refined and why. Non-printable `C` volume is already inside `Q`, so summing it would double-count. The full per-type table is in `trade-verification.md`, a private research note, not in this repository, under "Proposed check definitions", and docs/TASKS.md carries it. No tolerance applies anywhere.
 
@@ -278,11 +278,11 @@ Per type: `E` must hit a live order, deducting at the order's price. `C` must hi
 - **Status:** `VERIFIED`
 
 ### T-TRADE-4: whole-day venue volume against Cboe
-- **Target:** held. No Cboe data in this project until I decide. Scripts do not fetch it, no check, result, README or WRITEUP.md depends on it, and no further joins are run. The check it would be, if allowed: per tape, shares and trade count equal, and notional equal, on 12302019 and 10302019. The Cboe figures are deliberately not in this file.
+- **Target:** dropped on 2026-12-28, for good, because of Cboe's terms, below. This project uses no Cboe data: scripts do not fetch it, no check, result, README or WRITEUP.md depends on it, and no further joins are run. The check it would have been: per tape, shares and trade count equal, and notional equal, on 12302019 and 10302019. The Cboe figures are deliberately not in this file.
 - **Source:** [market_history_2019.csv](https://cdn.cboe.com/resources/us/equities/market-statistics/historical-market-volume/market_history_2019.csv), TV-13, TV-14.
 - **Why it matters:** published per-symbol ITCH sums tie to this file exactly on 2019-12-30 and 2019-08-30 (TV-14), across all three tapes, once test symbols are removed. The session reran the 2019-12-30 join and got the same result. That is the strongest outside check found, and no prior project appears to have run it.
 - **Terms:** [Cboe's terms](https://www.cboe.com/terms) bar using its materials "to verify or correct other data or information" without consent, subject to fair use (TV-26). A free consolidated per-symbol whole-day figure for Nasdaq does not exist (TV-30).
-- **Status:** `HELD`. Use in this project waits on my decision. `check_benchmark_sources.py` holds no Cboe figures and fetches nothing from Cboe.
+- **Status:** `DROPPED`. `check_benchmark_sources.py` holds no Cboe figures and fetches nothing from Cboe.
 
 ### T-TRADE-5: continuous executions hit the best price
 - **Target:** every `E` with the market open and the symbol in state `T` executes at the best price level on its side: 5,683,178 of 5,683,178 on 12302019. Hard, with no tolerance. Queue-front share is reported, not gated: published 5,672,613, or 99.8141%.
@@ -474,7 +474,7 @@ Drawn from a review of 28 ITCH and order-book repos plus low-latency C++ librari
 **Tooling**
 
 21. Warning set includes `-Wconversion -Wsign-conversion -Wshadow -Wold-style-cast` under `-Werror`. Test: build. Trace: [`CMakeLists.txt:42-54`](https://github.com/Akash001uts/orderbook/blob/d7d511ac7d2c8ddd4cd55f808114fa78cb7be5d6/CMakeLists.txt#L42-L54), [`CompilerWarnings.cmake:40-78`](https://github.com/databento/databento-cpp/blob/9ce83c76c2337bf07705ddc893959707760f0a8d/cmake/CompilerWarnings.cmake#L40-L78).
-22. clang-tidy runs in CI as errors at a pinned version. Test: job. This repo's CI lints the parser library only (docs/NOTES.md, "What no lint covers"). Trace: [`ci.yml:276`](https://github.com/Akash001uts/orderbook/blob/d7d511ac7d2c8ddd4cd55f808114fa78cb7be5d6/.github/workflows/ci.yml#L276), [`main.yml:41-45`](https://github.com/martinus/unordered_dense/blob/7c58a8b7a48e790fe72f6508eb3b46317cbba9d5/.github/workflows/main.yml#L41-L45), [`.clang-tidy:27`](https://github.com/databento/databento-cpp/blob/9ce83c76c2337bf07705ddc893959707760f0a8d/.clang-tidy#L27).
+22. clang-tidy runs in CI as errors at a pinned version. Test: job. Trace: [`ci.yml:276`](https://github.com/Akash001uts/orderbook/blob/d7d511ac7d2c8ddd4cd55f808114fa78cb7be5d6/.github/workflows/ci.yml#L276), [`main.yml:41-45`](https://github.com/martinus/unordered_dense/blob/7c58a8b7a48e790fe72f6508eb3b46317cbba9d5/.github/workflows/main.yml#L41-L45), [`.clang-tidy:27`](https://github.com/databento/databento-cpp/blob/9ce83c76c2337bf07705ddc893959707760f0a8d/.clang-tidy#L27).
 23. ASan, UBSan and TSan run the whole suite with no recovery, and TSan covers real threaded code if any exists. Test: jobs. Trace: [`ci.yml:191-226`](https://github.com/Akash001uts/orderbook/blob/d7d511ac7d2c8ddd4cd55f808114fa78cb7be5d6/.github/workflows/ci.yml#L191-L226), [`sanitizer.yml:21-22`](https://github.com/google/benchmark/blob/fbeb9ce2c8812f76103640e46d843a410dcefb89/.github/workflows/sanitizer.yml#L21-L22).
 24. Actions are pinned to full SHAs and dependencies by hash. Test: grep gate. Trace: [`ccpp.yml:48`](https://github.com/rigtorp/HashMap/blob/6af3605900a0c9237b8c6c0a0e081f3d57deee23/.github/workflows/ccpp.yml#L48), [`CMakeLists.txt:10-11`](https://github.com/groovg/itch-book/blob/b502b002abf650760b79c010b3ae3a8f82896ae8/CMakeLists.txt#L10-L11), [`fmt.wrap:5`](https://github.com/martinus/unordered_dense/blob/7c58a8b7a48e790fe72f6508eb3b46317cbba9d5/subprojects/fmt.wrap#L5). Field: 0/28 on actions.
 25. CMake presets cover every configuration; CI invokes presets only; GCC and Clang with both libstdc++ and libc++. Test: CI uses `--preset`. Trace: [`ci.yml:83-94`](https://github.com/Akash001uts/orderbook/blob/d7d511ac7d2c8ddd4cd55f808114fa78cb7be5d6/.github/workflows/ci.yml#L83-L94), [`ci.yml:18-28`](https://github.com/groovg/itch-book/blob/b502b002abf650760b79c010b3ae3a8f82896ae8/.github/workflows/ci.yml#L18-L28), [`main.yml:95-125`](https://github.com/martinus/unordered_dense/blob/7c58a8b7a48e790fe72f6508eb3b46317cbba9d5/.github/workflows/main.yml#L95-L125).
@@ -488,3 +488,42 @@ Drawn from a review of 28 ITCH and order-book repos plus low-latency C++ librari
 30. Every published number is generated by a committed command and checked against its artifact in CI, with trade-offs stated beside it. Test: `--check` step. Trace: [`ci.yml:283-288`](https://github.com/KareemJandali/itchbook/blob/3c646f9da182136125059243b475f7b8baa53773/.github/workflows/ci.yml#L283-L288), [`README.md:16`](https://github.com/Manav0559/itch-lob-engine/blob/c8b216121c33d6b67f387aea0f260095df7cc934/README.md#L16), [`README.md:47-51`](https://github.com/martinus/unordered_dense/blob/7c58a8b7a48e790fe72f6508eb3b46317cbba9d5/README.md#L47-L51), [`check_numbers.py`](https://github.com/EkanshSingh401/carteret/blob/3df0e8757c979731b07a991de4ec7e81e81c8c08/tools/check_numbers.py) with [`numbers_negative.sh`](https://github.com/EkanshSingh401/carteret/blob/3df0e8757c979731b07a991de4ec7e81e81c8c08/tests/numbers_negative.sh).
 31. Each experiment's prediction is committed before it runs and never edited, and failed runs stay in the log. Test: the prediction's commit precedes the result's. Trace: [`benchmarks.md`](https://github.com/EkanshSingh401/carteret/blob/3df0e8757c979731b07a991de4ec7e81e81c8c08/docs/benchmarks.md), Method point 9.
 32. A hardware counter is validated on a workload with a known answer before a book number uses it. Test: the pointer-chase table sits beside the numbers it supports. Trace: [`design.md`](https://github.com/EkanshSingh401/carteret/blob/3df0e8757c979731b07a991de4ec7e81e81c8c08/docs/design.md) record 040, [`chase.cpp`](https://github.com/EkanshSingh401/carteret/blob/3df0e8757c979731b07a991de4ec7e81e81c8c08/bench/chase.cpp).
+
+### Where this repo stands
+
+Read from the tree on 2026-12-24. Of the 32 criteria, 15 are met, 14 in part and 3 not; a row that says met names any exception it has. Not done: mutation testing with a kill rate (20), a gate on speed regressions (26) and a full day at recorded feed timing with corrected tails (28). Nor is there a `-fno-exceptions` build (12), or any upload of a crash CI finds (16). "By hand" means a stage of `scripts/check.sh` that CI does not run.
+
+| # | Here | Evidence, and what is missing |
+|---|---|---|
+| 1 | met | `include/itch/wire.hpp`; the gate `wire-pointer-cast` of `scripts/gates.py`, in CI's "Fast check"; UBSan in CI's "ASan and UBSan" |
+| 2 | met | the `asan-ubsan` preset, `cmake/ItchOptions.cmake` |
+| 3 | met | `tests/test_guard_page.cpp`, `GuardPage.ReadBe48ReadsExactlySixBytes`, with two controls that must fault |
+| 4 | met | `tests/test_reader.cpp`, `Reader.TruncationAtEveryByteOffsetIsATypedFailure`; `tests/acceptance/test_wire_round_trip.cpp` |
+| 5 | met | `test_wire_round_trip.cpp`, all 23 types; `Reader.UnknownTypeIsSkippedByLengthAndCounted` |
+| 6 | met | `tests/test_book.cpp`, locate 65535 and reference 2^64-1, under ASan in CI. This holds for the fast book; the `std::map` baseline, `include/itch/map_book.hpp`, grows with the live orders and has no bound |
+| 7 | met | `tests/test_book.cpp`, `AnotherLocatesOrderIsRefused` for `E`, `D` and `U`, and the `unknown_order` cases for `E`, `C`, `X`, `D` and `U`; `tests/acceptance/test_books_agree.py:81-84` sends all five with another symbol's locate |
+| 8 | met | the gate `no-abort-on-wire`, which reads the calls it names and so misses a container's throwing `.at()`; the `fuzz` preset is a Debug build, in CI's "Fuzz smoke". This holds for the fast book; the `std::map` baseline throws `std::bad_alloc` when an allocation fails |
+| 9 | in part | the `static_assert`s of `include/itch/book_types.hpp` and `book_levels.hpp`, but none holds the alignment of either `Top` or of `BookOp` (`book_op.hpp`), nor that `BookOp` is trivially copyable; `include/itch/spsc.hpp` pads to the build's `ITCH_CACHE_LINE`, not to the standard's constant |
+| 10 | in part | the pool arms' pages and what they obtained are in `results/alloc_arms_*.md`. The default book's arrays are plain vectors, on huge pages only where the host gives them unasked, and its results files do not record it: the huge pages on their `page_size` line are those of the latency samples' buffer |
+| 11 | met | `itch_alloc` on 12302019 and `tests/test_alloc.cpp`, which counts each form of `new` and has a control book that allocates (T-ALLOC-1) |
+| 12 | in part | the default book makes no virtual call. No preset or CI job builds with `-fno-exceptions` |
+| 13 | in part | the gate `bare-branch-hint` holds each prefetch to a `measured:` comment. No error path is marked `noinline` or cold |
+| 14 | met | CI's "Fuzz smoke", nine targets; the planted crash is found by hand, fault `harness-fuzz-reader-planted-crash` |
+| 15 | met | `fuzz/fuzz_book.cpp`, against the reference book and a model; fault `oracle-fuzz-planted-bug`, by hand |
+| 16 | in part | the seeds in `fuzz/corpus/` are replayed by ctest as `corpus_fuzz_*`. CI uploads no artifact when a fuzzer crashes |
+| 17 | in part | `results/oracle_sessions.md`, ten sessions, the touched level's FIFO on every message and the whole book by hash. The best bid and offer are compared with no outside source; volumes are (T-TRADE-2, T-TRADE-3) |
+| 18 | met | `tests/test_messages.cpp`, every field of all 23 types against bytes written by hand |
+| 19 | in part | CI plants a logic bug on every compiler, `tests/acceptance/test_planted_bug.py`. The planted race, fault `tooling-tsan-race`, runs by hand |
+| 20 | not met | no tool makes mutants and no kill rate is taken. The nearest is the fault matrix, whose faults are written by hand, each with the check that must catch it, and which runs by hand |
+| 21 | met | `cmake/ItchOptions.cmake`, on GCC and Clang in CI |
+| 22 | in part | CI lints the parser library only, and some files are linted by nothing (docs/NOTES.md, "What no lint covers") |
+| 23 | in part | ASan and UBSan run the whole suite in CI. TSan runs the threaded tests there and, by hand on the Mac, every test its preset builds. That preset leaves the benchmarks out, and with them 11 tests, `test_bench_spsc_cli` and `test_bench_udp_cli` among them |
+| 24 | met | the gate `pinned-actions`; the SHA-256 of each dependency in `cmake/ItchDependencies.cmake` and of each tool in `scripts/fetch_tool.py`. The packages CI takes from apt, and Ninja from Homebrew on macOS, are not pinned |
+| 25 | in part | `CMakePresets.json`; `.github/workflows/ci.yml` builds by preset or through `scripts/check.sh`: GCC and Clang on libstdc++ on Linux, Clang on libc++ on macOS. Three builds have no preset, need `-D` flags and are not built by CI: T-SPSC-1's comparison queues, the liburing receive modes and the frame-pointer build |
+| 26 | not met | CI times nothing |
+| 27 | in part | `results/bench_book_*_ram_debian_12302019.md`: separate passes, the timer's floor, and p99.99 and the maximum over all messages. By type the percentiles stop at p99.9, with no maximum |
+| 28 | not met | the nearest are the UDP replay, whose latencies run from each packet's due time but over a part of the day at fixed rates (`results/udp_latency_debian_12302019.md`), and the queue's, which run from the push |
+| 29 | in part | `scripts/machine_check.sh` refuses a run on Linux whose pin, governor, sibling, input or timer is not as it should be. Boost and isolation are only recorded, and macOS cannot pin |
+| 30 | in part | CI's "Fast check" runs `scripts/results_table.py --check` and `scripts/gate_numbers.py`. A rank, share or sum said in prose is not checked, and the raw records are not committed |
+| 31 | met | `scripts/check_predictions.py`, by hand in the bench stage; `results/predictions.md` and `results/run_log.md` |
+| 32 | in part | `results/chase_debian.md`, a pointer chase with a known count of misses, holds `r0843` and `cache-misses`. Cycles, instructions and `branch-misses` are published with no such check, and T-PERF-2's verdict rests on `branch-misses` |

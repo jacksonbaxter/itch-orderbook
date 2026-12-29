@@ -227,6 +227,10 @@ Wrong predictions are kept beside their outcomes in [results/predictions.md](../
 - The replace, delete and add costs on an older and a recent day's message mix (P-0801, P-0802): every Mac attempt was withdrawn under the load rule, stopped, or left too few quiet processes to publish.
 - T-BOOK-4 and T-ARENA-1 on the Mac, for the same reason; [RESULTS.md](../RESULTS.md) counts their runs.
 
+## The code-quality bar
+
+[BENCHMARKS.md](../BENCHMARKS.md#where-this-repo-stands) takes the 32 criteria one by one, with what is done here, what is not, and the file, job or test that shows it. <!-- figures: not measured -->
+
 ## What this does not show, in full
 
 - **One host of each kind.** No x86 host with more cache and newer cores was available to split each gap into the host's share and the design's.

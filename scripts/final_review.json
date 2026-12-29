@@ -398,7 +398,7 @@
   },
   {
    "id": "r19",
-   "read": "README.md as a recruiter would in 90 seconds and WRITEUP.md as a senior developer would in 20 minutes, at 62bedf7, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
+   "read": "README.md as a first-time reader would in 90 seconds and WRITEUP.md as a senior developer would in 20 minutes, at 62bedf7, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
    "commits": [
     "62bedf7"
    ],
@@ -414,7 +414,7 @@
   },
   {
    "id": "r20",
-   "read": "README.md as a recruiter would in 90 seconds, its first 16 lines and its headings, and WRITEUP.md as a senior developer would in 20 minutes, at abc2364, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
+   "read": "README.md as a first-time reader would in 90 seconds, its first 16 lines and its headings, and WRITEUP.md as a senior developer would in 20 minutes, at abc2364, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
    "commits": [
     "abc2364"
    ],
@@ -430,7 +430,7 @@
   },
   {
    "id": "r21",
-   "read": "README.md as a recruiter would in 90 seconds, its first 16 lines and its headings, and WRITEUP.md as a senior developer would in 20 minutes, at bb90945, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
+   "read": "README.md as a first-time reader would in 90 seconds, its first 16 lines and its headings, and WRITEUP.md as a senior developer would in 20 minutes, at bb90945, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
    "commits": [
     "bb90945"
    ],
@@ -498,7 +498,7 @@
   },
   {
    "id": "r23",
-   "read": "README.md as a recruiter would in 90 seconds, its first 19 lines and its headings, and WRITEUP.md as a senior developer would in 20 minutes, at be4b45c, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
+   "read": "README.md as a first-time reader would in 90 seconds, its first 19 lines and its headings, and WRITEUP.md as a senior developer would in 20 minutes, at be4b45c, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
    "commits": [
     "be4b45c"
    ],
@@ -530,7 +530,7 @@
   },
   {
    "id": "r25",
-   "read": "README.md as a recruiter would in 90 seconds, and WRITEUP.md as a senior developer would in 20 minutes, at 7e7f904, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
+   "read": "README.md as a first-time reader would in 90 seconds, and WRITEUP.md as a senior developer would in 20 minutes, at 7e7f904, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
    "commits": [
     "7e7f904"
    ],
@@ -546,7 +546,7 @@
   },
   {
    "id": "r26",
-   "read": "README.md as a recruiter would in 90 seconds, and WRITEUP.md as a senior developer would in 20 minutes, at 93feb74, after the edits made for r25, first listing anything plainly wrong as written, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
+   "read": "README.md as a first-time reader would in 90 seconds, and WRITEUP.md as a senior developer would in 20 minutes, at 93feb74, after the edits made for r25, first listing anything plainly wrong as written, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
    "commits": [
     "93feb74"
    ],
@@ -562,7 +562,7 @@
   },
   {
    "id": "r27",
-   "read": "README.md as a recruiter would in 90 seconds, and WRITEUP.md as a senior developer would in 20 minutes, at af6a939, after the edits made for r26, first listing anything plainly wrong as written, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
+   "read": "README.md as a first-time reader would in 90 seconds, and WRITEUP.md as a senior developer would in 20 minutes, at af6a939, after the edits made for r26, first listing anything plainly wrong as written, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
    "commits": [
     "af6a939"
    ],
@@ -578,7 +578,7 @@
   },
   {
    "id": "r28",
-   "read": "README.md as a recruiter would in 90 seconds, and WRITEUP.md as a senior developer would in 20 minutes, at 8d3656d, the pages of the round's final commit, after the edits made for r27, first listing anything plainly wrong as written, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
+   "read": "README.md as a first-time reader would in 90 seconds, and WRITEUP.md as a senior developer would in 20 minutes, at 8d3656d, the pages of the round's final commit, after the edits made for r27, first listing anything plainly wrong as written, without the project's other records. Each place it stopped, with the severity it gave, is a finding; its other remarks are not",
    "commits": [
     "8d3656d"
    ],
@@ -8148,7 +8148,7 @@
   {
    "id": "r26-7",
    "severity": "FIX",
-   "finding": "README.md:6, Zen 1 means nothing to a recruiter, and small reads as an excuse",
+   "finding": "README.md:6, Zen 1 means nothing to a first-time reader, and small reads as an excuse",
    "outcome": "no change needed",
    "detail": "Kept: r25 asked that the part be called small and the word was added for it; the two readers disagree, and WRITEUP's title uses the same word",
    "commits": [],
@@ -9383,7 +9383,7 @@
    "checkers": [
     {
      "id": "reader",
-     "read": "README.md as a recruiter would read it in 90 seconds, then WRITEUP.md and eight source files as a senior developer would in 20 minutes; nothing built or run",
+     "read": "README.md as a first-time reader would read it in 90 seconds, then WRITEUP.md and eight source files as a senior developer would in 20 minutes; nothing built or run",
      "count": {
       "BLOCK": 4,
       "FIX": 17,
@@ -10478,7 +10478,7 @@
    "checkers": [
     {
      "id": "cold",
-     "read": "README.md and WRITEUP.md cold, as a recruiter in 90 seconds and a senior low-latency C++ developer in 20 minutes, with the results files a doubted claim links to",
+     "read": "README.md and WRITEUP.md cold, as a first-time reader in 90 seconds and a senior low-latency C++ developer in 20 minutes, with the results files a doubted claim links to",
      "count": {
       "BLOCK": 2,
       "FIX": 8,

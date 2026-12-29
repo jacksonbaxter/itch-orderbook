@@ -1731,7 +1731,7 @@ NOT_MEASURED = (
 ACCOUNTED = {
     "T-BOOK-3": "met", "T-SIMD-1": "no bar", "T-ALLOC-1": "met", "T-ORACLE-1": "met",
     "T-ORACLE-2": "met", "T-INV-1": "met", "T-INV-3": "met", "T-TRADE-1": "met",
-    "T-TRADE-2": "met on every Nasdaq day", "T-TRADE-4": "held", "T-BT-1": "met",
+    "T-TRADE-2": "met on every Nasdaq day", "T-TRADE-4": "dropped", "T-BT-1": "met",
     "T-BT-2": "met", "T-MM-1": "met", "T-SPSC-3": "met", "T-ARENA-1": "no bar",
     "T-URING-1": "no bar", "T-URING-2": "met", "Flamegraphs": "met",
     "Fuzzing": "met",
@@ -2199,7 +2199,7 @@ def one_verdict(rows):
 
 def unrowed_verdict(target):
     """The verdict of a target that has no row: met for one held by tests, met or None from
-    ACCOUNTED (no bar, held), and KeyError for a target this script does not account."""
+    ACCOUNTED (no bar, dropped), and KeyError for a target this script does not account."""
     if target in {held[0] for held in HELD_BY_TESTS}:
         return "met"
     return "met" if ACCOUNTED[target] == "met" else None
@@ -2249,7 +2249,9 @@ def how_rows_stand(rows):
 
 
 # A target with no row: what stands for its verdict, beside ACCOUNTED's word for it.
-UNROWED_HOW = {"no bar": "no bar to judge, so no verdict", "held": "held, so not run",
+UNROWED_HOW = {"no bar": "no bar to judge, so no verdict",
+               "dropped": "dropped, so not run: the terms of the source bar this use without "
+                          "consent",
                "met": "met, as accounted in scripts/results_table.py"}
 
 
