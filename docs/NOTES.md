@@ -3350,7 +3350,7 @@ docs/TASKS.md asks for a full check after the last change to anything but docume
 
 What skipped there: `test_udp_slot_modes` and `test_udp_ring_modes`, for Linux only, and under TSan `test_node_book_prefault`.
 
-**The fault matrix** ran whole, from 14:52:09Z to 19:47:02Z: 491 control commands with no failure, and 1,951 of 1,951 faults detected. `results/fault_matrix.md` is its page as the run wrote it.
+**The fault matrix** ran whole, from 14:52:09Z to 19:47:02Z: 491 control commands with no failure, and 1,951 of 1,951 faults detected. `results/fault_matrix.md` was its page as the run wrote it, until the run at 7215469 below replaced it.
 
 **The 14 faults for Linux only** are all in the `udp_modes` area, which ran at 3f5f653 on a GitHub runner (Ubuntu 24.04, x86-64, Linux 7.0.0, Clang 23.1.4, liburing 2.15 built from its tag), in run 51601975870: 15 control commands with no failure, and 22 of 22 detected, the 14 among them. So none of them needs `debian`. The run before it, 51601413173, ran no fault: the scratch trees link libraries of the release build, which had not been built there.
 
@@ -3358,11 +3358,25 @@ What skipped there: `test_udp_slot_modes` and `test_udp_ring_modes`, for Linux o
 
 **The boxes left open in docs/TASKS.md for a scan.** They asked for a scan before each push. What was done is one scan after the pushes, on 2026-12-24, made again on 2026-12-28 on the history of `main` as cloned at 3f5f653: every version of every file, 4,182 of them, and 1,049 commits with their messages and authors. It searched by pattern for private network addresses, home folder paths, email addresses, common forms of keys, tokens and passwords, and the names of the Mac this was written on. It found the author's no-reply address, two addresses of GitHub's own, made-up addresses and home paths in tests, and the name of one fault, which a key's pattern matches. It says nothing of what it did not search for. The runs of CI that GitHub lists for `main` from 2026-11-11 to 3f5f653 all passed, the last after one job, cut off by a slow package download, was run again. The branches of pull requests 1, 3 and 4 were deleted after they were merged.
 
-**The rule for what goes to `main`.** docs/TASKS.md asks that such a commit first pass every stage but the fault matrix in a fresh worktree. The heads of pull requests 1, 3 and 4, merged on 2026-12-23, did not: the demo stage was run at none of them, and it was the one that then failed at 3f5f653. Nor had the first commits that record this check: at 1bfad4b only the format, gates, actionlint, readme, script_tests, bench and market_maker stages had run, and after a last edit to docs/TASKS.md only the gates. All 18 are run at the last commit of that branch, and its pull request says what they gave, since a commit cannot record its own run. `main` has moved by merge commits since pull request 1, not by fast-forward.
+**The rule for what goes to `main`.** docs/TASKS.md asks that such a commit first pass every stage but the fault matrix in a fresh worktree. The heads of pull requests 1, 3 and 4, merged on 2026-12-23, did not: the demo stage was run at none of them, and it was the one that then failed at 3f5f653. Nor had the first commits that record this check: at 1bfad4b only the format, gates, actionlint, readme, script_tests, bench and market_maker stages had run, and after a last edit to docs/TASKS.md only the gates. So the whole check was run again on that branch: "The full check at 7215469", below. `main` has moved by merge commits since pull request 1, not by fast-forward.
 
 ## T-TRADE-4 dropped, 2026-12-28
 
 T-TRADE-4, whole-day volume against Cboe's figures, is dropped for good. Cboe's terms bar using its materials "to verify or correct other data or information" without consent, subject to fair use. Nothing in the repository depends on it, so no check or figure changes; the pages that called it held now say dropped, and why. The gate `held-vendor` keeps its name, since records cite it, and still keeps the vendor out of code, scripts and results. The entries above that call it held are of their dates and are left.
+
+## The full check at 7215469, 2026-12-28
+
+It ran on the Mac at 7215469, the last commit of pull request 5's branch before the one that records it, in two fresh worktrees at once, at low priority with 4 jobs each, under Python 3.15.3.
+
+**The 18 stages other than the fault matrix** all passed in one run, from 21:10:27Z to 21:47:09Z. The demo stage opened the page in Chrome for Testing 161.0.8219.4, started by a script that adds `--use-mock-keychain`, and its 3 replays gave the native digest. What skipped is what skipped at 3f5f653: `test_udp_slot_modes` and `test_udp_ring_modes`, and under TSan `test_node_book_prefault`.
+
+**The fault matrix** ran whole, from 21:13:08Z to 02:05:21Z the next day: 491 control commands with no failure, and 1,951 of 1,951 faults detected. `results/fault_matrix.md` is its page as the run wrote it.
+
+**The run before it failed.** At d947d31, the same day, the 18 stages passed and the matrix detected 1,948 of 1,951, with no control failure. The three were `gates-readme-drops-the-browser-it-needs`, `gates-readme-browser-names-in-a-comment` and `gates-readme-browser-names-in-a-link-target`. Each takes ITCH_BROWSER out of one sentence of the README's "Check everything", and f2523ae had named it again in the next one, so the gate still failed, but for `--without-browser` alone and without the text the fault asks for. 7215469 words that second sentence without the name; no fault and no gate was changed.
+
+**The 14 faults for Linux only** did not run at 7215469. They were all detected at 3f5f653, and nothing they change or build has changed since: outside the documents, only `scripts/results_table.py`, `scripts/gates.py`, `scripts/test_gates.py` and `scripts/final_review.json` have.
+
+**The commit that records this** changes the record alone: `results/fault_matrix.md`, its row in RESULTS.md, WRITEUP.md's sentence on it, this page and docs/TASKS.md. The 18 stages are run again at that commit before it is pushed, and the pull request says what they gave, since a commit cannot record its own run.
 
 ## Commits a bisect should skip
 
